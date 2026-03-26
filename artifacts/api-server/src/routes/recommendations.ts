@@ -4,16 +4,48 @@ import { getAllStocks, getStock, getStockHistory } from "../lib/msxData";
 import { getNews } from "../lib/newsData";
 import { getCurrentSignals } from "../lib/indicators";
 import { logger } from "../lib/logger";
+import { db } from "@workspace/db";
+import { recommendationsCacheTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 
 const router: IRouter = Router();
 
-const cache = new Map<string, { data: unknown; ts: number }>();
-const CACHE_TTL = 5 * 60 * 1000; // 5 min
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 min
+
+const VALID_SIGNALS = new Set(["buy", "hold", "sell"]);
+const VALID_RISK_LEVELS = new Set(["low", "medium", "high"]);
+
+function normalizeSignal(val: unknown): "buy" | "hold" | "sell" {
+  if (typeof val === "string" && VALID_SIGNALS.has(val.toLowerCase())) {
+    return val.toLowerCase() as "buy" | "hold" | "sell";
+  }
+  return "hold";
+}
+
+function normalizeRiskLevel(val: unknown): "low" | "medium" | "high" {
+  if (typeof val === "string" && VALID_RISK_LEVELS.has(val.toLowerCase())) {
+    return val.toLowerCase() as "low" | "medium" | "high";
+  }
+  return "medium";
+}
+
+function normalizePriceTarget(val: unknown, fallback: number): number | null {
+  if (typeof val === "number" && isFinite(val) && val > 0) return val;
+  return null;
+}
 
 async function generateRecommendation(symbol: string) {
-  const cached = cache.get(symbol);
-  if (cached && Date.now() - cached.ts < CACHE_TTL) {
-    return cached.data;
+  const now = new Date();
+
+  const cached = await db
+    .select()
+    .from(recommendationsCacheTable)
+    .where(eq(recommendationsCacheTable.symbol, symbol))
+    .limit(1)
+    .catch(() => []);
+
+  if (cached.length > 0 && cached[0].expiresAt > now) {
+    return cached[0].data;
   }
 
   const stock = getStock(symbol);
@@ -48,15 +80,17 @@ Recent Geopolitical & Economic News:
 ${newsContext}
 
 Based on the technical analysis and geopolitical context, provide a stock recommendation as JSON with:
-- signal: "buy", "hold", or "sell"
+- signal: exactly "buy", "hold", or "sell" (one of these three only)
 - confidence: 0-100 (integer)
 - rationale: 2-3 sentences explaining the recommendation
 - technicalSummary: 1 sentence summarising technical indicators
 - newsSentiment: 1 sentence on news impact
-- priceTarget: a realistic price target in OMR (number)
-- riskLevel: "low", "medium", or "high"
+- priceTarget: a realistic price target in OMR (number) or null
+- riskLevel: exactly "low", "medium", or "high" (one of these three only)
 
 Return ONLY valid JSON, no markdown formatting.`;
+
+  const expiresAt = new Date(Date.now() + CACHE_TTL_MS);
 
   try {
     const response = await openai.chat.completions.create({
@@ -66,37 +100,62 @@ Return ONLY valid JSON, no markdown formatting.`;
     });
 
     const content = response.choices[0]?.message?.content ?? "{}";
-    const parsed = JSON.parse(content);
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(content);
+    } catch {
+      logger.warn({ symbol }, "Failed to parse AI response as JSON");
+    }
+
     const result = {
       symbol,
       stockName: stock.name,
-      signal: parsed.signal || "hold",
-      confidence: parsed.confidence || 50,
-      rationale: parsed.rationale || "Insufficient data for analysis.",
-      technicalSummary: parsed.technicalSummary || "Technical indicators are mixed.",
-      newsSentiment: parsed.newsSentiment || "Neutral news impact.",
-      priceTarget: parsed.priceTarget || null,
-      riskLevel: parsed.riskLevel || "medium",
-      generatedAt: new Date().toISOString(),
+      signal: normalizeSignal(parsed.signal),
+      confidence: typeof parsed.confidence === "number" && parsed.confidence >= 0 && parsed.confidence <= 100
+        ? Math.round(parsed.confidence)
+        : 50,
+      rationale: typeof parsed.rationale === "string" ? parsed.rationale : "Insufficient data for analysis.",
+      technicalSummary: typeof parsed.technicalSummary === "string" ? parsed.technicalSummary : "Technical indicators are mixed.",
+      newsSentiment: typeof parsed.newsSentiment === "string" ? parsed.newsSentiment : "Neutral news impact.",
+      priceTarget: normalizePriceTarget(parsed.priceTarget, stock.price),
+      riskLevel: normalizeRiskLevel(parsed.riskLevel),
+      generatedAt: now.toISOString(),
     };
 
-    cache.set(symbol, { data: result, ts: Date.now() });
+    await db
+      .insert(recommendationsCacheTable)
+      .values({ symbol, data: result, expiresAt })
+      .onConflictDoUpdate({
+        target: recommendationsCacheTable.symbol,
+        set: { data: result, generatedAt: now, expiresAt },
+      })
+      .catch((err) => logger.error({ err }, "Failed to write recommendation to DB cache"));
+
     return result;
   } catch (err) {
     logger.error({ err, symbol }, "Error generating recommendation");
     const fallback = {
       symbol,
       stockName: stock.name,
-      signal: "hold",
+      signal: "hold" as const,
       confidence: 40,
       rationale: "Analysis temporarily unavailable. Based on current technicals, a cautious hold position is advised.",
       technicalSummary: `RSI at ${signals.rsi.toFixed(0)}, trend is ${signals.trendSignal}.`,
       newsSentiment: "Regional news shows mixed signals for the sector.",
-      priceTarget: stock.price,
-      riskLevel: "medium",
-      generatedAt: new Date().toISOString(),
+      priceTarget: null,
+      riskLevel: "medium" as const,
+      generatedAt: now.toISOString(),
     };
-    cache.set(symbol, { data: fallback, ts: Date.now() });
+
+    await db
+      .insert(recommendationsCacheTable)
+      .values({ symbol, data: fallback, expiresAt })
+      .onConflictDoUpdate({
+        target: recommendationsCacheTable.symbol,
+        set: { data: fallback, generatedAt: now, expiresAt },
+      })
+      .catch(() => {});
+
     return fallback;
   }
 }
