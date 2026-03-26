@@ -72,7 +72,7 @@ export default function WatchlistScreen() {
                 Add stocks from the Market tab to track them here
               </Text>
               <Pressable
-                onPress={() => router.push("/(tabs)/")}
+                onPress={() => router.push("/(tabs)")}
                 style={[styles.emptyBtn, { backgroundColor: theme.tint }]}
               >
                 <Text style={[styles.emptyBtnText, { fontFamily: "Inter_600SemiBold" }]}>Browse Market</Text>

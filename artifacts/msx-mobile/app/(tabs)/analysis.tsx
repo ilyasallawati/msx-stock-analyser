@@ -6,6 +6,7 @@ import {
   TechnicalIndicators,
   TechnicalIndicatorsCurrentSignals,
   TechnicalIndicatorsBollingerBandsItem,
+  TechnicalIndicatorsVolumeBarsItem,
 } from "@workspace/api-client-react";
 import React, { useState } from "react";
 import {
@@ -72,6 +73,45 @@ function RSIGauge({ value, theme }: { value: number; theme: typeof Colors.dark }
   );
 }
 
+function VolumeChart({ bars, theme }: { bars: TechnicalIndicatorsVolumeBarsItem[]; theme: typeof Colors.dark }) {
+  if (!bars.length) return null;
+  const W = 200;
+  const H = 40;
+  const barW = Math.max(1, W / bars.length - 1);
+  const maxVol = Math.max(...bars.map((b) => b.volume));
+
+  const Svg = require("react-native-svg").Svg;
+  const Rect = require("react-native-svg").Rect;
+  const lastVol = bars[bars.length - 1];
+
+  return (
+    <View style={[styles.chartCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+      <View style={styles.chartHeader}>
+        <Text style={[styles.chartName, { color: theme.text, fontFamily: "Inter_600SemiBold" }]}>Volume</Text>
+        <Text style={[styles.chartValue, { color: theme.textSecondary, fontFamily: "Inter_700Bold" }]}>
+          {lastVol ? (lastVol.volume / 1000).toFixed(0) + "K" : ""}
+        </Text>
+      </View>
+      <Svg width={W} height={H} style={styles.miniChart}>
+        {bars.map((bar, i) => {
+          const barH = Math.max(2, (bar.volume / maxVol) * H);
+          return (
+            <Rect
+              key={bar.date}
+              x={i * (W / bars.length)}
+              y={H - barH}
+              width={barW}
+              height={barH}
+              fill={bar.direction === "up" ? theme.tint : theme.negative}
+              opacity={0.8}
+            />
+          );
+        })}
+      </Svg>
+    </View>
+  );
+}
+
 function MiniChart({ data, color }: { data: number[]; color: string }) {
   if (!data.length) return null;
   const min = Math.min(...data);
@@ -115,6 +155,9 @@ export default function AnalysisScreen() {
   const rsiValues = (indicators?.rsi ?? []).map((r) => r.value);
   const macdValues = (indicators?.macd ?? []).map((m) => m.macd);
   const sma20Values = (indicators?.sma20 ?? []).map((s) => s.value);
+  const sma200Values = (indicators?.sma200 ?? []).map((s) => s.value);
+  const ema200Values = (indicators?.ema200 ?? []).map((s) => s.value);
+  const volumeBars: TechnicalIndicatorsVolumeBarsItem[] = indicators?.volumeBars ?? [];
   const lastBB: TechnicalIndicatorsBollingerBandsItem | undefined = indicators?.bollingerBands?.slice(-1)[0];
   const bbMiddle = (indicators?.bollingerBands ?? []).map((b) => b.middle);
 
@@ -262,6 +305,34 @@ export default function AnalysisScreen() {
                   </View>
                   <MiniChart data={bbMiddle.slice(-60)} color="#F59E0B" />
                 </View>
+              )}
+
+              {sma200Values.length > 0 && (
+                <View style={[styles.chartCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+                  <View style={styles.chartHeader}>
+                    <Text style={[styles.chartName, { color: theme.text, fontFamily: "Inter_600SemiBold" }]}>SMA 200</Text>
+                    <Text style={[styles.chartValue, { color: "#60A5FA", fontFamily: "Inter_700Bold" }]}>
+                      {sma200Values[sma200Values.length - 1]?.toFixed(3)} OMR
+                    </Text>
+                  </View>
+                  <MiniChart data={sma200Values.slice(-60)} color="#60A5FA" />
+                </View>
+              )}
+
+              {ema200Values.length > 0 && (
+                <View style={[styles.chartCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+                  <View style={styles.chartHeader}>
+                    <Text style={[styles.chartName, { color: theme.text, fontFamily: "Inter_600SemiBold" }]}>EMA 200</Text>
+                    <Text style={[styles.chartValue, { color: "#F472B6", fontFamily: "Inter_700Bold" }]}>
+                      {ema200Values[ema200Values.length - 1]?.toFixed(3)} OMR
+                    </Text>
+                  </View>
+                  <MiniChart data={ema200Values.slice(-60)} color="#F472B6" />
+                </View>
+              )}
+
+              {volumeBars.length > 0 && (
+                <VolumeChart bars={volumeBars.slice(-60)} theme={theme} />
               )}
             </View>
           </>

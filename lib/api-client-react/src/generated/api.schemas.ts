@@ -65,6 +65,30 @@ export type TechnicalIndicatorsEma20Item = {
   value: number;
 };
 
+export type TechnicalIndicatorsSma200Item = {
+  date: string;
+  value: number;
+};
+
+export type TechnicalIndicatorsEma200Item = {
+  date: string;
+  value: number;
+};
+
+export type TechnicalIndicatorsVolumeBarDirection =
+  (typeof TechnicalIndicatorsVolumeBarDirection)[keyof typeof TechnicalIndicatorsVolumeBarDirection];
+
+export const TechnicalIndicatorsVolumeBarDirection = {
+  up: "up",
+  down: "down",
+} as const;
+
+export type TechnicalIndicatorsVolumeBarsItem = {
+  date: string;
+  volume: number;
+  direction: TechnicalIndicatorsVolumeBarDirection;
+};
+
 export type TechnicalIndicatorsBollingerBandsItem = {
   date: string;
   upper: number;
@@ -86,6 +110,9 @@ export interface TechnicalIndicators {
   sma20: TechnicalIndicatorsSma20Item[];
   sma50: TechnicalIndicatorsSma50Item[];
   ema20: TechnicalIndicatorsEma20Item[];
+  sma200: TechnicalIndicatorsSma200Item[];
+  ema200: TechnicalIndicatorsEma200Item[];
+  volumeBars: TechnicalIndicatorsVolumeBarsItem[];
   bollingerBands: TechnicalIndicatorsBollingerBandsItem[];
   currentSignals: TechnicalIndicatorsCurrentSignals;
 }

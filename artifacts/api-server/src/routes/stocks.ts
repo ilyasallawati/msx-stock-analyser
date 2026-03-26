@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { getAllStocks, getStock, getStockHistory } from "../lib/msxData";
-import { computeRSI, computeMACD, computeSMA, computeEMA, computeBollingerBands, getCurrentSignals } from "../lib/indicators";
+import { computeRSI, computeMACD, computeSMA, computeEMA, computeBollingerBands, computeVolumeBars, getCurrentSignals } from "../lib/indicators";
 
 const router: IRouter = Router();
 
@@ -40,6 +40,9 @@ router.get("/stocks/:symbol/indicators", (req, res) => {
   const sma20 = computeSMA(history, 20);
   const sma50 = computeSMA(history, 50);
   const ema20 = computeEMA(history, 20);
+  const sma200 = computeSMA(history, 200);
+  const ema200 = computeEMA(history, 200);
+  const volumeBars = computeVolumeBars(history);
   const bollingerBands = computeBollingerBands(history);
   const currentSignals = getCurrentSignals(history);
 
@@ -50,6 +53,9 @@ router.get("/stocks/:symbol/indicators", (req, res) => {
     sma20,
     sma50,
     ema20,
+    sma200,
+    ema200,
+    volumeBars,
     bollingerBands,
     currentSignals,
   });

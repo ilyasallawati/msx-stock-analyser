@@ -355,6 +355,39 @@ components:
               value:
                 type: number
             required: [date, value]
+        sma200:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              value:
+                type: number
+            required: [date, value]
+        ema200:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              value:
+                type: number
+            required: [date, value]
+        volumeBars:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              volume:
+                type: number
+              direction:
+                type: string
+                enum: [up, down]
+            required: [date, volume, direction]
         bollingerBands:
           type: array
           items:
@@ -388,6 +421,9 @@ components:
         - sma20
         - sma50
         - ema20
+        - sma200
+        - ema200
+        - volumeBars
         - bollingerBands
         - currentSignals
 

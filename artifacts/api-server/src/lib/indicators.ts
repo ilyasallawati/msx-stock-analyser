@@ -4,6 +4,7 @@ export interface RSIPoint { date: string; value: number }
 export interface MACDPoint { date: string; macd: number; signal: number; histogram: number }
 export interface SMAPoint { date: string; value: number }
 export interface BBPoint { date: string; upper: number; middle: number; lower: number }
+export interface VolumeBarPoint { date: string; volume: number; direction: "up" | "down" }
 
 function calcSMA(prices: number[], period: number): (number | null)[] {
   return prices.map((_, i) => {
@@ -128,6 +129,14 @@ export function computeBollingerBands(history: OHLCV[], period = 20, multiplier 
       };
     })
     .filter((v): v is BBPoint => v !== null);
+}
+
+export function computeVolumeBars(history: OHLCV[]): VolumeBarPoint[] {
+  return history.map((bar, i) => ({
+    date: bar.date,
+    volume: bar.volume,
+    direction: i === 0 || bar.close >= (history[i - 1]?.close ?? bar.close) ? "up" : "down",
+  }));
 }
 
 export function getCurrentSignals(history: OHLCV[]) {
