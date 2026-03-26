@@ -191,7 +191,7 @@ Return ONLY valid JSON, no markdown formatting.`;
         target: recommendationsCacheTable.symbol,
         set: { data: fallback, generatedAt: now, expiresAt },
       })
-      .catch(() => {});
+      .catch((err) => logger.warn({ err, symbol }, "Failed to write fallback recommendation to DB cache"));
 
     return fallback;
   }
@@ -199,6 +199,23 @@ Return ONLY valid JSON, no markdown formatting.`;
 
 router.get("/recommendations", async (_req, res) => {
   try {
+    const now = new Date();
+    type CacheRow = typeof recommendationsCacheTable.$inferSelect;
+    const allCached: CacheRow[] = await db
+      .select()
+      .from(recommendationsCacheTable)
+      .catch(() => [] as CacheRow[]);
+
+    const validCached = allCached.filter((r) => r.expiresAt > now).map((r) => r.data);
+
+    if (validCached.length > 0) {
+      res.json(validCached);
+      generateFreshRecommendationsInBackground().catch((err) => {
+        logger.warn({ err }, "Background recommendations refresh failed");
+      });
+      return;
+    }
+
     const stocks = await getAllStocks();
     const results = await Promise.allSettled(stocks.map((s) => generateRecommendation(s.symbol)));
     const recommendations = results
@@ -210,6 +227,26 @@ router.get("/recommendations", async (_req, res) => {
     res.status(500).json({ error: "Failed to generate recommendations" });
   }
 });
+
+let isGeneratingBackground = false;
+async function generateFreshRecommendationsInBackground(): Promise<void> {
+  if (isGeneratingBackground) return;
+  isGeneratingBackground = true;
+  try {
+    const now = new Date();
+    type CacheRow2 = typeof recommendationsCacheTable.$inferSelect;
+    const allCached: CacheRow2[] = await db
+      .select()
+      .from(recommendationsCacheTable)
+      .catch(() => [] as CacheRow2[]);
+    const stale = allCached.filter((r) => r.expiresAt <= now);
+    if (stale.length === 0) return;
+    await Promise.allSettled(stale.map((r) => generateRecommendation(r.symbol)));
+    logger.info({ count: stale.length }, "Background recommendations refresh complete");
+  } finally {
+    isGeneratingBackground = false;
+  }
+}
 
 router.get("/recommendations/:symbol", async (req, res) => {
   const { symbol } = req.params;

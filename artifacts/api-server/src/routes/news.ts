@@ -3,6 +3,7 @@ import { fetchLiveNews, getNews } from "../lib/newsData";
 import { db } from "@workspace/db";
 import { newsCacheTable } from "@workspace/db";
 import { logger } from "../lib/logger";
+import { desc } from "drizzle-orm";
 
 const router: IRouter = Router();
 
@@ -17,7 +18,11 @@ async function refreshNewsCache(): Promise<void> {
   isRefreshing = true;
   lastRefreshAttempt = now;
   try {
-    const newest = await db.select().from(newsCacheTable).limit(1);
+    const newest = await db
+      .select()
+      .from(newsCacheTable)
+      .orderBy(desc(newsCacheTable.cachedAt))
+      .limit(1);
     const lastTs: number =
       newest.length > 0 && newest[0].cachedAt
         ? new Date(newest[0].cachedAt).getTime()
@@ -26,13 +31,17 @@ async function refreshNewsCache(): Promise<void> {
     if (Date.now() - lastTs < DB_REFRESH_TTL_MS) return;
 
     const articles = await fetchLiveNews();
-    await db.delete(newsCacheTable).catch(() => {});
+    await db.delete(newsCacheTable).catch((err: unknown) => {
+      logger.warn({ err }, "Failed to clear stale news cache rows");
+    });
     for (const article of articles.slice(0, 50)) {
       await db
         .insert(newsCacheTable)
         .values({ articleId: article.id, data: article })
         .onConflictDoNothing()
-        .catch(() => {});
+        .catch((err: unknown) => {
+          logger.warn({ err, articleId: article.id }, "Failed to insert news cache row");
+        });
     }
     logger.info({ count: articles.length }, "News cache refreshed from live feeds");
   } catch (err) {
@@ -48,11 +57,17 @@ router.get("/news", async (req, res) => {
   const limit = Math.min(parseInt((req.query.limit as string) || "20", 10), 50);
 
   try {
-    const cached = await db.select().from(newsCacheTable).limit(limit);
+    const cached = await db
+      .select()
+      .from(newsCacheTable)
+      .orderBy(desc(newsCacheTable.cachedAt))
+      .limit(limit);
     if (cached.length > 0) {
       const articles = cached.map((row) => row.data);
       res.json(articles);
-      refreshNewsCache().catch(() => {});
+      refreshNewsCache().catch((err: unknown) => {
+        logger.warn({ err }, "Background news refresh failed");
+      });
       return;
     }
   } catch (err) {
