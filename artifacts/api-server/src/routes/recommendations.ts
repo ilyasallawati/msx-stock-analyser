@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { getAllStocks, getStock, getStockHistory } from "../lib/msxData";
-import { getNews } from "../lib/newsData";
+import { fetchLiveNews } from "../lib/newsData";
 import { getCurrentSignals } from "../lib/indicators";
 import { logger } from "../lib/logger";
 import { db } from "@workspace/db";
@@ -82,7 +82,7 @@ async function generateRecommendation(symbol: string) {
 
   const history = getStockHistory(symbol, "3m");
   const signals = getCurrentSignals(history);
-  const news = getNews(10);
+  const news = await fetchLiveNews();
 
   const newsContext = news
     .filter((n) => n.relevance === "high")
