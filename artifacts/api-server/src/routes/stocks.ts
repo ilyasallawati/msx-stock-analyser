@@ -4,15 +4,15 @@ import { computeRSI, computeMACD, computeSMA, computeEMA, computeBollingerBands,
 
 const router: IRouter = Router();
 
-router.get("/stocks", (_req, res) => {
-  const stocks = getAllStocks();
+router.get("/stocks", async (_req, res) => {
+  const stocks = await getAllStocks();
   res.json(stocks);
 });
 
-router.get("/stocks/:symbol", (req, res) => {
+router.get("/stocks/:symbol", async (req, res) => {
   const { symbol } = req.params;
   const period = (req.query.period as string) || "1m";
-  const stock = getStock(symbol);
+  const stock = await getStock(symbol);
 
   if (!stock) {
     res.status(404).json({ error: "Stock not found" });
@@ -23,10 +23,10 @@ router.get("/stocks/:symbol", (req, res) => {
   res.json({ stock, history });
 });
 
-router.get("/stocks/:symbol/indicators", (req, res) => {
+router.get("/stocks/:symbol/indicators", async (req, res) => {
   const { symbol } = req.params;
   const period = (req.query.period as string) || "3m";
-  const stock = getStock(symbol);
+  const stock = await getStock(symbol);
 
   if (!stock) {
     res.status(404).json({ error: "Stock not found" });

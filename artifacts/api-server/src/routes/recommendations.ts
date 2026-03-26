@@ -48,7 +48,7 @@ async function generateRecommendation(symbol: string) {
     return cached[0].data;
   }
 
-  const stock = getStock(symbol);
+  const stock = await getStock(symbol);
   if (!stock) return null;
 
   const history = getStockHistory(symbol, "3m");
@@ -162,7 +162,7 @@ Return ONLY valid JSON, no markdown formatting.`;
 
 router.get("/recommendations", async (_req, res) => {
   try {
-    const stocks = getAllStocks().slice(0, 8);
+    const stocks = (await getAllStocks()).slice(0, 8);
     const results = await Promise.allSettled(stocks.map((s) => generateRecommendation(s.symbol)));
     const recommendations = results
       .map((r) => (r.status === "fulfilled" ? r.value : null))

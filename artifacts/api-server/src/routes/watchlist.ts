@@ -8,11 +8,13 @@ const router: IRouter = Router();
 router.get("/watchlist", async (req, res) => {
   try {
     const entries = await db.select().from(watchlistTable).orderBy(watchlistTable.addedAt);
-    const enriched = entries.map((entry) => ({
-      ...entry,
-      addedAt: entry.addedAt.toISOString(),
-      stock: getStock(entry.symbol) ?? null,
-    }));
+    const enriched = await Promise.all(
+      entries.map(async (entry) => ({
+        ...entry,
+        addedAt: entry.addedAt.toISOString(),
+        stock: (await getStock(entry.symbol)) ?? null,
+      }))
+    );
     res.json(enriched);
   } catch (err) {
     req.log?.error({ err }, "Error fetching watchlist");
@@ -27,7 +29,7 @@ router.post("/watchlist", async (req, res) => {
     return;
   }
 
-  const stock = getStock(symbol);
+  const stock = await getStock(symbol);
   if (!stock) {
     res.status(404).json({ error: "Stock not found" });
     return;

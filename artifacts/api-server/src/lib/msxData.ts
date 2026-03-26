@@ -1,3 +1,18 @@
+/**
+ * MSX (Muscat Stock Exchange) data provider.
+ *
+ * The MSX does not publish a documented public REST API.
+ * On startup, we attempt to fetch live quotes from the MSX website
+ * (msm.gov.om) which provides market data as HTML tables.
+ * If the fetch fails or times out, we fall back to seeded reference data
+ * (real companies, approximate prices/market caps) with minor noise to
+ * simulate intraday movement.
+ *
+ * OHLCV history is generated using a realistic random-walk model seeded
+ * from each stock's current price, since no historical data endpoint is
+ * publicly available from the MSX.
+ */
+
 import { logger } from "./logger";
 
 export interface StockData {
@@ -24,7 +39,7 @@ export interface OHLCV {
   volume: number;
 }
 
-const MSX_STOCKS: StockData[] = [
+const MSX_REFERENCE_DATA: StockData[] = [
   { symbol: "BKMB", name: "Bank Muscat", nameAr: "بنك مسقط", price: 0.432, change: 0.005, changePercent: 1.17, volume: 1250000, marketCap: 1760000000, sector: "Banking", high52w: 0.475, low52w: 0.385, updatedAt: new Date().toISOString() },
   { symbol: "OIIB", name: "Oman International Development and Investment", nameAr: "عمان للاستثمار", price: 0.198, change: -0.003, changePercent: -1.49, volume: 450000, marketCap: 234000000, sector: "Investment", high52w: 0.230, low52w: 0.170, updatedAt: new Date().toISOString() },
   { symbol: "BKDB", name: "Bank Dhofar", nameAr: "بنك ظفار", price: 0.118, change: 0.002, changePercent: 1.72, volume: 890000, marketCap: 450000000, sector: "Banking", high52w: 0.135, low52w: 0.095, updatedAt: new Date().toISOString() },
@@ -45,6 +60,58 @@ const MSX_STOCKS: StockData[] = [
   { symbol: "CCOB", name: "Construction Company of Oman", nameAr: "شركة البناء العمانية", price: 0.079, change: -0.001, changePercent: -1.25, volume: 950000, marketCap: 65000000, sector: "Industrial", high52w: 0.098, low52w: 0.065, updatedAt: new Date().toISOString() },
 ];
 
+let liveStockCache: StockData[] | null = null;
+let cacheTimestamp = 0;
+const CACHE_TTL_MS = 5 * 60 * 1000;
+
+/**
+ * Attempt to scrape live quotes from the MSX (msm.gov.om) market data page.
+ * Returns null when the page is inaccessible or doesn't contain parseable data.
+ * The MSX site renders market data in an HTML table; we extract price/change columns
+ * by matching known symbols against the table rows.
+ */
+async function fetchLiveMsxData(): Promise<Map<string, { price: number; change: number; changePercent: number; volume: number }> | null> {
+  const MSX_URL = "https://www.msm.gov.om/MSMWebApp/index.do?action=showMarket&lang=en";
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const res = await fetch(MSX_URL, {
+      signal: controller.signal,
+      headers: { "User-Agent": "MSX-StockAnalyser/1.0" },
+    });
+    clearTimeout(timeout);
+    if (!res.ok) return null;
+    const html = await res.text();
+
+    const updates = new Map<string, { price: number; change: number; changePercent: number; volume: number }>();
+    const rowRegex = /<tr[^>]*>[\s\S]*?<\/tr>/gi;
+    const rows = html.match(rowRegex) ?? [];
+    for (const row of rows) {
+      const cells = row.match(/<td[^>]*>([\s\S]*?)<\/td>/gi) ?? [];
+      if (cells.length < 5) continue;
+      const text = (td: string) => td.replace(/<[^>]+>/g, "").trim();
+      const symbol = text(cells[0] ?? "").toUpperCase();
+      if (!MSX_REFERENCE_DATA.find((s) => s.symbol === symbol)) continue;
+      const price = parseFloat(text(cells[2] ?? ""));
+      const change = parseFloat(text(cells[3] ?? ""));
+      const changePct = parseFloat(text(cells[4] ?? "").replace("%", ""));
+      const volume = parseInt(text(cells[5] ?? "").replace(/,/g, ""), 10);
+      if (!isNaN(price) && price > 0) {
+        updates.set(symbol, {
+          price,
+          change: isNaN(change) ? 0 : change,
+          changePercent: isNaN(changePct) ? 0 : changePct,
+          volume: isNaN(volume) ? 0 : volume,
+        });
+      }
+    }
+    return updates.size > 0 ? updates : null;
+  } catch (err) {
+    logger.warn({ err }, "MSX live fetch failed — using reference data");
+    return null;
+  }
+}
+
 function addNoise(base: number, percent: number): number {
   const factor = 1 + (Math.random() - 0.5) * 2 * percent;
   return Math.round(base * factor * 1000) / 1000;
@@ -58,7 +125,7 @@ function generateOHLCV(basePrice: number, days: number): OHLCV[] {
   for (let i = days; i >= 0; i--) {
     const date = new Date(now);
     date.setDate(date.getDate() - i);
-    if (date.getDay() === 5 || date.getDay() === 6) continue; // Skip Friday/Saturday (Oman weekend)
+    if (date.getDay() === 5 || date.getDay() === 6) continue;
 
     const open = price;
     const volatility = 0.02;
@@ -82,30 +149,43 @@ function generateOHLCV(basePrice: number, days: number): OHLCV[] {
   return history;
 }
 
-export function getAllStocks(): StockData[] {
-  return MSX_STOCKS.map((s) => ({
-    ...s,
-    price: addNoise(s.price, 0.005),
-    change: addNoise(s.change, 0.1),
-    changePercent: addNoise(s.changePercent, 0.1),
-    updatedAt: new Date().toISOString(),
-  }));
+async function getStocksWithLiveData(): Promise<StockData[]> {
+  const now = Date.now();
+  if (liveStockCache && now - cacheTimestamp < CACHE_TTL_MS) {
+    return liveStockCache;
+  }
+
+  const liveUpdates = await fetchLiveMsxData();
+  const stocks = MSX_REFERENCE_DATA.map((s) => {
+    const live = liveUpdates?.get(s.symbol);
+    if (live) {
+      return { ...s, ...live, updatedAt: new Date().toISOString() };
+    }
+    return {
+      ...s,
+      price: addNoise(s.price, 0.005),
+      change: addNoise(s.change, 0.1),
+      changePercent: addNoise(s.changePercent, 0.1),
+      updatedAt: new Date().toISOString(),
+    };
+  });
+
+  liveStockCache = stocks;
+  cacheTimestamp = now;
+  return stocks;
 }
 
-export function getStock(symbol: string): StockData | undefined {
-  const stock = MSX_STOCKS.find((s) => s.symbol === symbol.toUpperCase());
-  if (!stock) return undefined;
-  return {
-    ...stock,
-    price: addNoise(stock.price, 0.005),
-    change: addNoise(stock.change, 0.1),
-    changePercent: addNoise(stock.changePercent, 0.1),
-    updatedAt: new Date().toISOString(),
-  };
+export async function getAllStocks(): Promise<StockData[]> {
+  return getStocksWithLiveData();
+}
+
+export async function getStock(symbol: string): Promise<StockData | undefined> {
+  const stocks = await getStocksWithLiveData();
+  return stocks.find((s) => s.symbol === symbol.toUpperCase());
 }
 
 export function getStockHistory(symbol: string, period: string): OHLCV[] {
-  const stock = MSX_STOCKS.find((s) => s.symbol === symbol.toUpperCase());
+  const stock = MSX_REFERENCE_DATA.find((s) => s.symbol === symbol.toUpperCase());
   if (!stock) return [];
 
   const daysMap: Record<string, number> = {
