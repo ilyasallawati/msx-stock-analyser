@@ -7,8 +7,15 @@ import { logger } from "../lib/logger";
 const router: IRouter = Router();
 
 const DB_REFRESH_TTL_MS = 30 * 60 * 1000;
+let isRefreshing = false;
+let lastRefreshAttempt = 0;
 
 async function refreshNewsCache(): Promise<void> {
+  if (isRefreshing) return;
+  const now = Date.now();
+  if (now - lastRefreshAttempt < 60_000) return;
+  isRefreshing = true;
+  lastRefreshAttempt = now;
   try {
     const newest = await db.select().from(newsCacheTable).limit(1);
     const lastTs: number =
@@ -30,6 +37,8 @@ async function refreshNewsCache(): Promise<void> {
     logger.info({ count: articles.length }, "News cache refreshed from live feeds");
   } catch (err) {
     logger.warn({ err }, "Failed to refresh news cache — serving existing cache");
+  } finally {
+    isRefreshing = false;
   }
 }
 
@@ -43,6 +52,7 @@ router.get("/news", async (req, res) => {
     if (cached.length > 0) {
       const articles = cached.map((row) => row.data);
       res.json(articles);
+      refreshNewsCache().catch(() => {});
       return;
     }
   } catch (err) {

@@ -117,9 +117,29 @@ function addNoise(base: number, percent: number): number {
   return Math.round(base * factor * 1000) / 1000;
 }
 
-function generateOHLCV(basePrice: number, days: number): OHLCV[] {
+function seededRandom(seed: number): () => number {
+  let s = seed % 2147483647;
+  if (s <= 0) s += 2147483646;
+  return () => {
+    s = (s * 16807) % 2147483647;
+    return (s - 1) / 2147483646;
+  };
+}
+
+function strHash(str: string): number {
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (Math.imul(31, hash) + str.charCodeAt(i)) | 0;
+  }
+  return Math.abs(hash);
+}
+
+const historyCache = new Map<string, OHLCV[]>();
+
+function generateOHLCV(basePrice: number, days: number, seed: number): OHLCV[] {
   const history: OHLCV[] = [];
-  let price = basePrice * (0.85 + Math.random() * 0.3);
+  const rand = seededRandom(seed);
+  let price = basePrice * (0.85 + rand() * 0.3);
   const now = new Date();
 
   for (let i = days; i >= 0; i--) {
@@ -129,11 +149,11 @@ function generateOHLCV(basePrice: number, days: number): OHLCV[] {
 
     const open = price;
     const volatility = 0.02;
-    const trend = Math.random() > 0.48 ? 0.002 : -0.002;
-    const high = open * (1 + Math.random() * volatility + Math.max(0, trend));
-    const low = open * (1 - Math.random() * volatility + Math.min(0, trend));
-    const close = low + Math.random() * (high - low);
-    const volume = Math.floor(50000 + Math.random() * 500000);
+    const trend = rand() > 0.48 ? 0.002 : -0.002;
+    const high = open * (1 + rand() * volatility + Math.max(0, trend));
+    const low = open * (1 - rand() * volatility + Math.min(0, trend));
+    const close = low + rand() * (high - low);
+    const volume = Math.floor(50000 + rand() * 500000);
 
     history.push({
       date: date.toISOString().split("T")[0],
@@ -185,7 +205,8 @@ export async function getStock(symbol: string): Promise<StockData | undefined> {
 }
 
 export function getStockHistory(symbol: string, period: string): OHLCV[] {
-  const stock = MSX_REFERENCE_DATA.find((s) => s.symbol === symbol.toUpperCase());
+  const sym = symbol.toUpperCase();
+  const stock = MSX_REFERENCE_DATA.find((s) => s.symbol === sym);
   if (!stock) return [];
 
   const daysMap: Record<string, number> = {
@@ -197,5 +218,12 @@ export function getStockHistory(symbol: string, period: string): OHLCV[] {
     "1y": 365,
   };
   const days = daysMap[period] ?? 30;
-  return generateOHLCV(stock.price, days);
+  const cacheKey = `${sym}:${period}`;
+  if (historyCache.has(cacheKey)) {
+    return historyCache.get(cacheKey)!;
+  }
+  const seed = strHash(`${sym}:${period}`);
+  const history = generateOHLCV(stock.price, days, seed);
+  historyCache.set(cacheKey, history);
+  return history;
 }

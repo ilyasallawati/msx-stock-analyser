@@ -1,5 +1,4 @@
 import { Router, type IRouter } from "express";
-import { openai } from "@workspace/integrations-openai-ai-server";
 import { getAllStocks, getStock, getStockHistory } from "../lib/msxData";
 import { getNews } from "../lib/newsData";
 import { getCurrentSignals } from "../lib/indicators";
@@ -32,6 +31,36 @@ function normalizeRiskLevel(val: unknown): "low" | "medium" | "high" {
 function normalizePriceTarget(val: unknown, fallback: number): number | null {
   if (typeof val === "number" && isFinite(val) && val > 0) return val;
   return null;
+}
+
+type SignalResult = ReturnType<typeof getCurrentSignals>;
+type StockData = Awaited<ReturnType<typeof getStock>>;
+
+function buildHeuristicRecommendation(symbol: string, stock: NonNullable<StockData>, signals: SignalResult) {
+  const bullish = (signals.macdSignal === "bullish" ? 1 : 0)
+    + (signals.trendSignal === "uptrend" ? 1 : 0)
+    + (signals.bbSignal === "oversold" ? 1 : 0)
+    + (signals.rsi < 40 ? 1 : 0);
+  const bearish = (signals.macdSignal === "bearish" ? 1 : 0)
+    + (signals.trendSignal === "downtrend" ? 1 : 0)
+    + (signals.bbSignal === "overbought" ? 1 : 0)
+    + (signals.rsi > 65 ? 1 : 0);
+
+  const signal: "buy" | "hold" | "sell" = bullish >= 3 ? "buy" : bearish >= 3 ? "sell" : "hold";
+  const confidence = 45 + Math.abs(bullish - bearish) * 8;
+
+  return {
+    symbol,
+    stockName: stock.name,
+    signal,
+    confidence: Math.min(85, confidence),
+    rationale: `Heuristic analysis based on technical indicators. RSI at ${signals.rsi.toFixed(1)}, trend is ${signals.trendSignal}, MACD is ${signals.macdSignal}.`,
+    technicalSummary: `RSI ${signals.rsi.toFixed(1)} with ${signals.trendSignal} trend and ${signals.macdSignal} MACD momentum.`,
+    newsSentiment: "AI recommendation unavailable — heuristic signal based on technicals only.",
+    priceTarget: null as number | null,
+    riskLevel: (signals.rsi > 70 || signals.rsi < 30 ? "high" : "medium") as "low" | "medium" | "high",
+    generatedAt: new Date().toISOString(),
+  };
 }
 
 async function generateRecommendation(symbol: string) {
@@ -93,6 +122,14 @@ Return ONLY valid JSON, no markdown formatting.`;
   const expiresAt = new Date(Date.now() + CACHE_TTL_MS);
 
   try {
+    let openai: typeof import("@workspace/integrations-openai-ai-server")["openai"];
+    try {
+      openai = (await import("@workspace/integrations-openai-ai-server")).openai;
+    } catch {
+      logger.warn({ symbol }, "OpenAI integration not available — returning heuristic recommendation");
+      return buildHeuristicRecommendation(symbol, stock, signals);
+    }
+
     const response = await openai.chat.completions.create({
       model: "gpt-5-mini",
       max_completion_tokens: 500,
