@@ -4,6 +4,13 @@ import { computeRSI, computeMACD, computeSMA, computeEMA, computeBollingerBands,
 
 const router: IRouter = Router();
 
+const VALID_PERIODS = new Set(["1d", "1w", "1m", "3m", "6m", "1y"]);
+
+function parsePeriod(raw: unknown, defaultPeriod: string): string {
+  if (typeof raw === "string" && VALID_PERIODS.has(raw)) return raw;
+  return defaultPeriod;
+}
+
 router.get("/stocks", async (_req, res) => {
   const stocks = await getAllStocks();
   res.json(stocks);
@@ -11,7 +18,7 @@ router.get("/stocks", async (_req, res) => {
 
 router.get("/stocks/:symbol", async (req, res) => {
   const { symbol } = req.params;
-  const period = (req.query.period as string) || "1m";
+  const period = parsePeriod(req.query.period, "1m");
   const stock = await getStock(symbol);
 
   if (!stock) {
@@ -25,7 +32,7 @@ router.get("/stocks/:symbol", async (req, res) => {
 
 router.get("/stocks/:symbol/indicators", async (req, res) => {
   const { symbol } = req.params;
-  const period = (req.query.period as string) || "3m";
+  const period = parsePeriod(req.query.period, "3m");
   const stock = await getStock(symbol);
 
   if (!stock) {

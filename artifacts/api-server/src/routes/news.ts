@@ -54,7 +54,8 @@ async function refreshNewsCache(): Promise<void> {
 refreshNewsCache();
 
 router.get("/news", async (req, res) => {
-  const limit = Math.min(parseInt((req.query.limit as string) || "20", 10), 50);
+  const rawLimit = parseInt((req.query.limit as string) || "20", 10);
+  const limit = Number.isNaN(rawLimit) || rawLimit < 1 ? 20 : Math.min(rawLimit, 50);
 
   try {
     const cached = await db

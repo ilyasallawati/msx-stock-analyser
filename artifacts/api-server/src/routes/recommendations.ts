@@ -28,7 +28,7 @@ function normalizeRiskLevel(val: unknown): "low" | "medium" | "high" {
   return "medium";
 }
 
-function normalizePriceTarget(val: unknown, fallback: number): number | null {
+function normalizePriceTarget(val: unknown): number | null {
   if (typeof val === "number" && isFinite(val) && val > 0) return val;
   return null;
 }
@@ -154,7 +154,7 @@ Return ONLY valid JSON, no markdown formatting.`;
       rationale: typeof parsed.rationale === "string" ? parsed.rationale : "Insufficient data for analysis.",
       technicalSummary: typeof parsed.technicalSummary === "string" ? parsed.technicalSummary : "Technical indicators are mixed.",
       newsSentiment: typeof parsed.newsSentiment === "string" ? parsed.newsSentiment : "Neutral news impact.",
-      priceTarget: normalizePriceTarget(parsed.priceTarget, stock.price),
+      priceTarget: normalizePriceTarget(parsed.priceTarget),
       riskLevel: normalizeRiskLevel(parsed.riskLevel),
       generatedAt: now.toISOString(),
     };
