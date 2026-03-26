@@ -4,6 +4,7 @@ import {
   useGetStockDetail,
   useGetStockIndicators,
   Stock,
+  StockDetail,
   Ohlcv,
   TechnicalIndicators,
   TechnicalIndicatorsCurrentSignals,
@@ -450,11 +451,11 @@ export default function AnalysisScreen() {
   const [crosshairInfo, setCrosshairInfo] = useState<CrosshairState | null>(null);
 
   const { data: stocks } = useGetStocks({});
-  const { data: stockDetail } = useGetStockDetail(selectedSymbol, { period: period as GetStockDetailPeriod });
+  const { data: stockDetail } = useGetStockDetail(selectedSymbol, { period: period as GetStockDetailPeriod }) as { data: StockDetail | undefined };
   const { data: indicators, isLoading } = useGetStockIndicators(selectedSymbol, { period }) as { data: TechnicalIndicators | undefined; isLoading: boolean };
 
   const selectedStock: Stock | undefined = stocks?.find((s) => s.symbol === selectedSymbol);
-  const candles: Ohlcv[] = ((stockDetail as any)?.history ?? []).slice(-90) as Ohlcv[];
+  const candles: Ohlcv[] = (stockDetail?.history ?? []).slice(-90);
 
   const sma20 = (indicators?.sma20 ?? []).map((s) => s.value);
   const ema50 = (indicators?.ema50 ?? []).map((s) => s.value);

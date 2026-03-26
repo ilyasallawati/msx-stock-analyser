@@ -1,51 +1,61 @@
 import { Router, type IRouter } from "express";
-import { getNews } from "../lib/newsData";
+import { fetchLiveNews, getNews } from "../lib/newsData";
 import { db } from "@workspace/db";
 import { newsCacheTable } from "@workspace/db";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 
-async function seedNewsCacheIfEmpty() {
-  try {
-    const existing = await db.select().from(newsCacheTable).limit(1);
-    if (existing.length > 0) return;
+const DB_REFRESH_TTL_MS = 30 * 60 * 1000;
 
-    const articles = getNews(50);
-    for (const article of articles) {
+async function refreshNewsCache(): Promise<void> {
+  try {
+    const newest = await db.select().from(newsCacheTable).limit(1);
+    const lastTs: number =
+      newest.length > 0 && newest[0].cachedAt
+        ? new Date(newest[0].cachedAt).getTime()
+        : 0;
+
+    if (Date.now() - lastTs < DB_REFRESH_TTL_MS) return;
+
+    const articles = await fetchLiveNews();
+    await db.delete(newsCacheTable).catch(() => {});
+    for (const article of articles.slice(0, 50)) {
       await db
         .insert(newsCacheTable)
         .values({ articleId: article.id, data: article })
         .onConflictDoNothing()
         .catch(() => {});
     }
+    logger.info({ count: articles.length }, "News cache refreshed from live feeds");
   } catch (err) {
-    logger.warn({ err }, "Failed to seed news cache");
+    logger.warn({ err }, "Failed to refresh news cache — serving existing cache");
   }
 }
 
-seedNewsCacheIfEmpty();
+refreshNewsCache();
 
 router.get("/news", async (req, res) => {
-  const limit = parseInt((req.query.limit as string) || "20", 10);
+  const limit = Math.min(parseInt((req.query.limit as string) || "20", 10), 50);
 
   try {
-    const cached = await db
-      .select()
-      .from(newsCacheTable)
-      .limit(Math.min(limit, 50));
-
+    const cached = await db.select().from(newsCacheTable).limit(limit);
     if (cached.length > 0) {
       const articles = cached.map((row) => row.data);
       res.json(articles);
       return;
     }
   } catch (err) {
-    logger.warn({ err }, "DB news cache read failed, falling back to in-memory");
+    logger.warn({ err }, "DB news cache read failed — trying live fetch");
   }
 
-  const news = getNews(limit);
-  res.json(news);
+  try {
+    const liveArticles = await fetchLiveNews();
+    res.json(liveArticles.slice(0, limit));
+  } catch (err) {
+    logger.error({ err }, "Live news fetch also failed — using static fallback");
+    res.json(getNews(limit));
+  }
 });
 
 export default router;
