@@ -3,13 +3,21 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: API specification for MSX Stock Analyser
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: stocks
+    description: Stock market data
+  - name: news
+    description: Geopolitical news
+  - name: watchlist
+    description: User watchlist
+  - name: recommendations
+    description: AI-powered recommendations
 paths:
   /healthz:
     get:
@@ -24,6 +32,187 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /stocks:
+    get:
+      operationId: getStocks
+      tags: [stocks]
+      summary: Get all MSX-listed stocks
+      description: Returns list of all stocks on the Muscat Stock Exchange
+      responses:
+        "200":
+          description: List of stocks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Stock"
+
+  /stocks/{symbol}:
+    get:
+      operationId: getStockDetail
+      tags: [stocks]
+      summary: Get stock detail with OHLCV history
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: period
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [1d, 1w, 1m, 3m, 6m, 1y]
+            default: 1m
+      responses:
+        "200":
+          description: Stock detail with price history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockDetail"
+
+  /stocks/{symbol}/indicators:
+    get:
+      operationId: getStockIndicators
+      tags: [stocks]
+      summary: Get technical indicators for a stock
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: period
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [1m, 3m, 6m, 1y]
+            default: 3m
+      responses:
+        "200":
+          description: Technical indicators
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TechnicalIndicators"
+
+  /news:
+    get:
+      operationId: getNews
+      tags: [news]
+      summary: Get Oman and GCC geopolitical news
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: News articles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/NewsArticle"
+
+  /watchlist:
+    get:
+      operationId: getWatchlist
+      tags: [watchlist]
+      summary: Get watchlist entries
+      responses:
+        "200":
+          description: Watchlist
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WatchlistEntry"
+    post:
+      operationId: addToWatchlist
+      tags: [watchlist]
+      summary: Add stock to watchlist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddWatchlistRequest"
+      responses:
+        "201":
+          description: Added to watchlist
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WatchlistEntry"
+
+  /watchlist/{symbol}:
+    delete:
+      operationId: removeFromWatchlist
+      tags: [watchlist]
+      summary: Remove stock from watchlist
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Removed successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                required:
+                  - success
+
+  /recommendations:
+    get:
+      operationId: getRecommendations
+      tags: [recommendations]
+      summary: Get AI-powered stock recommendations
+      responses:
+        "200":
+          description: Stock recommendations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Recommendation"
+
+  /recommendations/{symbol}:
+    get:
+      operationId: getRecommendationForStock
+      tags: [recommendations]
+      summary: Get AI recommendation for a specific stock
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Recommendation for stock
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Recommendation"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +223,263 @@ components:
       required:
         - status
 
+    Stock:
+      type: object
+      properties:
+        symbol:
+          type: string
+        name:
+          type: string
+        nameAr:
+          type: string
+        price:
+          type: number
+        change:
+          type: number
+        changePercent:
+          type: number
+        volume:
+          type: integer
+        marketCap:
+          type: number
+        sector:
+          type: string
+        high52w:
+          type: number
+        low52w:
+          type: number
+        updatedAt:
+          type: string
+      required:
+        - symbol
+        - name
+        - price
+        - change
+        - changePercent
+        - volume
+        - sector
+        - updatedAt
+
+    OHLCV:
+      type: object
+      properties:
+        date:
+          type: string
+        open:
+          type: number
+        high:
+          type: number
+        low:
+          type: number
+        close:
+          type: number
+        volume:
+          type: integer
+      required:
+        - date
+        - open
+        - high
+        - low
+        - close
+        - volume
+
+    StockDetail:
+      type: object
+      properties:
+        stock:
+          $ref: "#/components/schemas/Stock"
+        history:
+          type: array
+          items:
+            $ref: "#/components/schemas/OHLCV"
+      required:
+        - stock
+        - history
+
+    TechnicalIndicators:
+      type: object
+      properties:
+        symbol:
+          type: string
+        rsi:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              value:
+                type: number
+            required: [date, value]
+        macd:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              macd:
+                type: number
+              signal:
+                type: number
+              histogram:
+                type: number
+            required: [date, macd, signal, histogram]
+        sma20:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              value:
+                type: number
+            required: [date, value]
+        sma50:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              value:
+                type: number
+            required: [date, value]
+        ema20:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              value:
+                type: number
+            required: [date, value]
+        bollingerBands:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              upper:
+                type: number
+              middle:
+                type: number
+              lower:
+                type: number
+            required: [date, upper, middle, lower]
+        currentSignals:
+          type: object
+          properties:
+            rsi:
+              type: number
+            macdSignal:
+              type: string
+            trendSignal:
+              type: string
+            bbSignal:
+              type: string
+          required: [rsi, macdSignal, trendSignal, bbSignal]
+      required:
+        - symbol
+        - rsi
+        - macd
+        - sma20
+        - sma50
+        - ema20
+        - bollingerBands
+        - currentSignals
+
+    NewsArticle:
+      type: object
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        source:
+          type: string
+        url:
+          type: string
+        publishedAt:
+          type: string
+        sentiment:
+          type: string
+          enum: [positive, negative, neutral]
+        relevance:
+          type: string
+          enum: [high, medium, low]
+        category:
+          type: string
+      required:
+        - id
+        - title
+        - summary
+        - source
+        - publishedAt
+        - sentiment
+        - relevance
+        - category
+
+    WatchlistEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        symbol:
+          type: string
+        addedAt:
+          type: string
+        stock:
+          $ref: "#/components/schemas/Stock"
+      required:
+        - id
+        - symbol
+        - addedAt
+
+    AddWatchlistRequest:
+      type: object
+      properties:
+        symbol:
+          type: string
+      required:
+        - symbol
+
+    Recommendation:
+      type: object
+      properties:
+        symbol:
+          type: string
+        stockName:
+          type: string
+        signal:
+          type: string
+          enum: [buy, hold, sell]
+        confidence:
+          type: number
+        rationale:
+          type: string
+        technicalSummary:
+          type: string
+        newsSentiment:
+          type: string
+        priceTarget:
+          type: number
+        riskLevel:
+          type: string
+          enum: [low, medium, high]
+        generatedAt:
+          type: string
+      required:
+        - symbol
+        - stockName
+        - signal
+        - confidence
+        - rationale
+        - technicalSummary
+        - newsSentiment
+        - riskLevel
+        - generatedAt

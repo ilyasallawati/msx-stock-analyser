@@ -91,6 +91,16 @@ Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used b
 
 Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
 
+### `artifacts/msx-mobile` (`@workspace/msx-mobile`)
+
+Expo / React Native mobile app for analysing stocks on the Muscat Stock Exchange (MSX) in Oman.
+
+- 5 bottom tabs: **Market** (stock list + search + sector filter), **Watchlist** (persistent via PostgreSQL), **Analysis** (RSI, MACD, SMA, Bollinger Bands charts), **News** (GCC geopolitical news), **Signals** (AI-powered buy/hold/sell via OpenAI)
+- Stock detail screen (`/stock/[symbol]`) with OHLCV line chart, technical indicator chips, watchlist toggle, period selector (1M/3M/6M/1Y)
+- Theme: dark/light with green accent `#00C896` (MSX branding)
+- setBaseUrl configured via `EXPO_PUBLIC_DOMAIN` env var pointing to `REPLIT_DEV_DOMAIN`
+- Depends on: `@workspace/api-client-react`, Expo Router, React Query, expo-symbols, expo-blur, expo-glass-effect
+
 ### `scripts` (`@workspace/scripts`)
 
 Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.

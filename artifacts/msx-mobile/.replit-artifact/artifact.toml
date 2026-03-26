@@ -1,0 +1,27 @@
+kind = "mobile"
+previewPath = "/"
+title = "MSX Stock Analyser"
+version = "1.0.0"
+id = "artifacts/msx-mobile"
+router = "expo-domain"
+
+[[integratedSkills]]
+name = "expo"
+version = "1.0.0"
+
+[[services]]
+ensurePreviewReachable = "/status"
+name = "expo"
+paths = [ "/" ]
+localPort = 25536
+
+[services.development]
+run = "pnpm --filter @workspace/msx-mobile run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/msx-mobile", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/msx-mobile", "run", "serve" ]
+
+[services.env]
+PORT = "25536"
+BASE_PATH = "/"
