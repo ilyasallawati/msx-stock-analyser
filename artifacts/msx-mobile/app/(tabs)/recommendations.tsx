@@ -1,5 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useGetRecommendations } from "@workspace/api-client-react";
+import {
+  useGetRecommendations,
+  Recommendation,
+  RecommendationSignal,
+  RecommendationRiskLevel,
+} from "@workspace/api-client-react";
 import React, { useState } from "react";
 import {
   FlatList,
@@ -14,22 +19,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 
-interface RecommendationItem {
-  symbol: string;
-  stockName: string;
-  signal: "buy" | "hold" | "sell";
-  confidence: number;
-  rationale: string;
-  technicalSummary: string;
-  newsSentiment: string;
-  priceTarget?: number;
-  riskLevel: "low" | "medium" | "high";
-  generatedAt: string;
-}
-
-function SignalIcon({ signal }: { signal: string }) {
-  if (signal === "buy") return <Ionicons name="arrow-up-circle" size={28} color="#00C896" />;
-  if (signal === "sell") return <Ionicons name="arrow-down-circle" size={28} color="#FF4560" />;
+function SignalIcon({ signal }: { signal: RecommendationSignal }) {
+  if (signal === RecommendationSignal.buy) return <Ionicons name="arrow-up-circle" size={28} color="#00C896" />;
+  if (signal === RecommendationSignal.sell) return <Ionicons name="arrow-down-circle" size={28} color="#FF4560" />;
   return <Ionicons name="remove-circle" size={28} color="#FFA500" />;
 }
 
@@ -38,20 +30,21 @@ function ConfidenceBar({ value, theme }: { value: number; theme: typeof Colors.d
   return (
     <View style={styles.confContainer}>
       <View style={[styles.confTrack, { backgroundColor: theme.backgroundTertiary }]}>
-        <View style={[styles.confFill, { width: `${value}%` as any, backgroundColor: color }]} />
+        <View style={[styles.confFillLeft, { flex: value, backgroundColor: color }]} />
+        <View style={{ flex: 100 - value }} />
       </View>
       <Text style={[styles.confText, { color, fontFamily: "Inter_700Bold" }]}>{value}%</Text>
     </View>
   );
 }
 
-function RiskBadge({ level, theme }: { level: string; theme: typeof Colors.dark }) {
+function RiskBadge({ level, theme }: { level: RecommendationRiskLevel; theme: typeof Colors.dark }) {
   const config = {
-    low: { color: theme.tint, bg: "rgba(0,200,150,0.1)", label: "LOW RISK" },
-    medium: { color: theme.warning, bg: "rgba(255,165,0,0.1)", label: "MED RISK" },
-    high: { color: theme.negative, bg: "rgba(255,69,96,0.1)", label: "HIGH RISK" },
+    [RecommendationRiskLevel.low]: { color: theme.tint, bg: "rgba(0,200,150,0.1)", label: "LOW RISK" },
+    [RecommendationRiskLevel.medium]: { color: theme.warning, bg: "rgba(255,165,0,0.1)", label: "MED RISK" },
+    [RecommendationRiskLevel.high]: { color: theme.negative, bg: "rgba(255,69,96,0.1)", label: "HIGH RISK" },
   };
-  const c = config[level as keyof typeof config] ?? config.medium;
+  const c = config[level];
   return (
     <View style={[styles.riskBadge, { backgroundColor: c.bg }]}>
       <Text style={[styles.riskText, { color: c.color, fontFamily: "Inter_600SemiBold" }]}>{c.label}</Text>
@@ -59,12 +52,12 @@ function RiskBadge({ level, theme }: { level: string; theme: typeof Colors.dark 
   );
 }
 
-function RecommendationCard({ item, theme }: { item: RecommendationItem; theme: typeof Colors.dark }) {
+function RecommendationCard({ item, theme }: { item: Recommendation; theme: typeof Colors.dark }) {
   const [expanded, setExpanded] = useState(false);
-  const signalColors = {
-    buy: { bg: "rgba(0,200,150,0.08)", border: "rgba(0,200,150,0.25)", text: "#00C896" },
-    sell: { bg: "rgba(255,69,96,0.08)", border: "rgba(255,69,96,0.25)", text: "#FF4560" },
-    hold: { bg: "rgba(255,165,0,0.08)", border: "rgba(255,165,0,0.25)", text: "#FFA500" },
+  const signalColors: Record<RecommendationSignal, { bg: string; border: string; text: string }> = {
+    [RecommendationSignal.buy]: { bg: "rgba(0,200,150,0.08)", border: "rgba(0,200,150,0.25)", text: "#00C896" },
+    [RecommendationSignal.sell]: { bg: "rgba(255,69,96,0.08)", border: "rgba(255,69,96,0.25)", text: "#FF4560" },
+    [RecommendationSignal.hold]: { bg: "rgba(255,165,0,0.08)", border: "rgba(255,165,0,0.25)", text: "#FFA500" },
   };
   const sc = signalColors[item.signal];
 
@@ -113,7 +106,7 @@ function RecommendationCard({ item, theme }: { item: RecommendationItem; theme: 
               <Text style={[styles.detailValue, { color: theme.text, fontFamily: "Inter_400Regular" }]}>{item.newsSentiment}</Text>
             </View>
           </View>
-          {item.priceTarget && (
+          {item.priceTarget !== undefined && (
             <View style={[styles.detailRow, { borderTopColor: theme.border }]}>
               <Text style={[styles.detailLabel, { color: theme.textSecondary, fontFamily: "Inter_500Medium" }]}>Price Target</Text>
               <Text style={[styles.priceTarget, { color: theme.tint, fontFamily: "Inter_700Bold" }]}>{item.priceTarget.toFixed(3)} OMR</Text>
@@ -141,10 +134,10 @@ export default function RecommendationsScreen() {
 
   const { data: recommendations, isLoading, refetch, isRefetching } = useGetRecommendations({});
 
-  const recs = (recommendations ?? []) as RecommendationItem[];
-  const buyCount = recs.filter((r) => r.signal === "buy").length;
-  const holdCount = recs.filter((r) => r.signal === "hold").length;
-  const sellCount = recs.filter((r) => r.signal === "sell").length;
+  const recs = (recommendations ?? []) as Recommendation[];
+  const buyCount = recs.filter((r) => r.signal === RecommendationSignal.buy).length;
+  const holdCount = recs.filter((r) => r.signal === RecommendationSignal.hold).length;
+  const sellCount = recs.filter((r) => r.signal === RecommendationSignal.sell).length;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -233,8 +226,8 @@ const styles = StyleSheet.create({
   confRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingBottom: 10, gap: 10 },
   confLabel: { fontSize: 12, width: 80 },
   confContainer: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
-  confTrack: { flex: 1, height: 5, borderRadius: 3, overflow: "hidden" },
-  confFill: { height: "100%", borderRadius: 3 },
+  confTrack: { flex: 1, height: 5, borderRadius: 3, overflow: "hidden", flexDirection: "row" },
+  confFillLeft: { height: "100%", borderRadius: 3 },
   confText: { fontSize: 12, width: 36, textAlign: "right" },
   rationale: { fontSize: 13, lineHeight: 19, paddingHorizontal: 14, paddingBottom: 12 },
   expandedContent: { paddingHorizontal: 14, paddingBottom: 12 },

@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useGetWatchlist, useRemoveFromWatchlist } from "@workspace/api-client-react";
+import { useGetWatchlist, useRemoveFromWatchlist, WatchlistEntry } from "@workspace/api-client-react";
 import { router } from "expo-router";
 import React from "react";
 import {
@@ -57,7 +57,7 @@ export default function WatchlistScreen() {
         </View>
       ) : (
         <FlatList
-          data={watchlist ?? []}
+          data={(watchlist ?? []) as WatchlistEntry[]}
           keyExtractor={(item) => item.symbol}
           scrollEnabled={!!(watchlist?.length)}
           contentContainerStyle={[styles.list, { paddingBottom: (Platform.OS === "web" ? 34 : insets.bottom) + 80 }]}
@@ -79,8 +79,8 @@ export default function WatchlistScreen() {
               </Pressable>
             </View>
           }
-          renderItem={({ item }) => {
-            const stock = (item as any).stock;
+          renderItem={({ item }: { item: WatchlistEntry }) => {
+            const stock = item.stock;
             const isPositive = stock ? stock.changePercent >= 0 : true;
             const color = isPositive ? theme.tint : theme.negative;
 

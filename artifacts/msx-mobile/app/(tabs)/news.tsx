@@ -1,5 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useGetNews } from "@workspace/api-client-react";
+import {
+  useGetNews,
+  NewsArticle,
+  NewsArticleSentiment,
+  NewsArticleRelevance,
+} from "@workspace/api-client-react";
 import React, { useState } from "react";
 import {
   FlatList,
@@ -17,25 +22,13 @@ import Colors from "@/constants/colors";
 
 const FILTERS = ["All", "Geopolitics", "Energy & Oil", "Economy", "Banking", "Market", "Global Markets"];
 
-interface NewsItem {
-  id: string;
-  title: string;
-  summary: string;
-  source: string;
-  url?: string;
-  publishedAt: string;
-  sentiment: "positive" | "negative" | "neutral";
-  relevance: "high" | "medium" | "low";
-  category: string;
-}
-
-function SentimentPill({ sentiment, theme }: { sentiment: string; theme: typeof Colors.dark }) {
+function SentimentPill({ sentiment, theme }: { sentiment: NewsArticleSentiment; theme: typeof Colors.dark }) {
   const config = {
-    positive: { color: theme.tint, bg: "rgba(0,200,150,0.1)", icon: "trending-up" as const },
-    negative: { color: theme.negative, bg: "rgba(255,69,96,0.1)", icon: "trending-down" as const },
-    neutral: { color: theme.textSecondary, bg: theme.backgroundTertiary, icon: "remove" as const },
+    [NewsArticleSentiment.positive]: { color: theme.tint, bg: "rgba(0,200,150,0.1)", icon: "trending-up" as const },
+    [NewsArticleSentiment.negative]: { color: theme.negative, bg: "rgba(255,69,96,0.1)", icon: "trending-down" as const },
+    [NewsArticleSentiment.neutral]: { color: theme.textSecondary, bg: theme.backgroundTertiary, icon: "remove" as const },
   };
-  const c = config[sentiment as keyof typeof config] ?? config.neutral;
+  const c = config[sentiment];
 
   return (
     <View style={[styles.pill, { backgroundColor: c.bg }]}>
@@ -44,10 +37,10 @@ function SentimentPill({ sentiment, theme }: { sentiment: string; theme: typeof 
   );
 }
 
-function RelevanceDot({ relevance, theme }: { relevance: string; theme: typeof Colors.dark }) {
+function RelevanceDot({ relevance, theme }: { relevance: NewsArticleRelevance; theme: typeof Colors.dark }) {
   const color =
-    relevance === "high" ? theme.tint :
-    relevance === "medium" ? theme.warning :
+    relevance === NewsArticleRelevance.high ? theme.tint :
+    relevance === NewsArticleRelevance.medium ? theme.warning :
     theme.textSecondary;
   return <View style={[styles.relevanceDot, { backgroundColor: color }]} />;
 }
@@ -61,7 +54,7 @@ function timeAgo(dateStr: string): string {
   return "Just now";
 }
 
-function NewsCard({ item, theme }: { item: NewsItem; theme: typeof Colors.dark }) {
+function NewsCard({ item, theme }: { item: NewsArticle; theme: typeof Colors.dark }) {
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -116,16 +109,15 @@ export default function NewsScreen() {
   const topInset = Platform.OS === "web" ? 67 : insets.top;
   const [activeFilter, setActiveFilter] = useState("All");
 
-  const { data: news, isLoading, refetch, isRefetching } = useGetNews({ limit: "20" });
+  const { data: news, isLoading, refetch, isRefetching } = useGetNews({ limit: 20 });
 
   const filtered = (news ?? []).filter((n) =>
-    activeFilter === "All" || (n as any).category === activeFilter
-  ) as NewsItem[];
+    activeFilter === "All" || n.category === activeFilter
+  );
 
-  const highCount = filtered.filter((n) => n.relevance === "high").length;
-  const sentimentScore = filtered.length > 0
-    ? filtered.filter((n) => n.sentiment === "positive").length / filtered.length
-    : 0.5;
+  const highCount = filtered.filter((n) => n.relevance === NewsArticleRelevance.high).length;
+  const positiveCount = filtered.filter((n) => n.sentiment === NewsArticleSentiment.positive).length;
+  const sentimentScore = filtered.length > 0 ? positiveCount / filtered.length : 0.5;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>

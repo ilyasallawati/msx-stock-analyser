@@ -5,6 +5,13 @@ import {
   useGetStockIndicators,
   useGetWatchlist,
   useRemoveFromWatchlist,
+  Stock,
+  Ohlcv,
+  StockDetail,
+  TechnicalIndicators,
+  TechnicalIndicatorsCurrentSignals,
+  TechnicalIndicatorsBollingerBandsItem,
+  GetStockDetailPeriod,
 } from "@workspace/api-client-react";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -32,11 +39,9 @@ const PERIODS: { label: string; value: Period }[] = [
 function OHLCVChart({
   candles,
   color,
-  theme,
 }: {
-  candles: { date: string; open: number; high: number; low: number; close: number; volume: number }[];
+  candles: Ohlcv[];
   color: string;
-  theme: typeof Colors.dark;
 }) {
   const W = 340;
   const H = 160;
@@ -114,30 +119,28 @@ export default function StockDetailScreen() {
   const [period, setPeriod] = useState<Period>("3m");
   const topInset = Platform.OS === "web" ? 67 : insets.top;
 
-  const { data: stockDetail, isLoading: stockLoading } = useGetStockDetail(symbol ?? "", { period });
-  const { data: indicators } = useGetStockIndicators(symbol ?? "", { period });
-
-  const stock = (stockDetail as any)?.stock ?? null;
-  const history = (stockDetail as any)?.history ?? [];
+  const { data: stockDetail, isLoading: stockLoading } = useGetStockDetail(symbol ?? "", { period: period as GetStockDetailPeriod });
+  const { data: indicators } = useGetStockIndicators(symbol ?? "", { period }) as { data: TechnicalIndicators | undefined };
   const { data: watchlist, refetch: refetchWatchlist } = useGetWatchlist({});
   const { mutate: addToWatchlist } = useAddToWatchlist();
   const { mutate: removeFromWatchlist } = useRemoveFromWatchlist();
+
+  const typed = stockDetail as StockDetail | undefined;
+  const stock: Stock | undefined = typed?.stock;
+  const history: Ohlcv[] = typed?.history ?? [];
 
   const isInWatchlist = useMemo(
     () => (watchlist ?? []).some((w) => w.symbol === symbol),
     [watchlist, symbol]
   );
 
-  const candles = useMemo(() => {
-    if (!history) return [];
-    return (history as any[]).slice(-60);
-  }, [history]);
+  const candles: Ohlcv[] = useMemo(() => history.slice(-60), [history]);
 
   const isPositive = (stock?.changePercent ?? 0) >= 0;
   const chartColor = isPositive ? theme.tint : theme.negative;
 
-  const signals = indicators?.currentSignals;
-  const lastBB = indicators?.bollingerBands?.slice(-1)[0];
+  const signals: TechnicalIndicatorsCurrentSignals | undefined = indicators?.currentSignals;
+  const lastBB: TechnicalIndicatorsBollingerBandsItem | undefined = indicators?.bollingerBands?.slice(-1)[0];
 
   const handleWatchlist = () => {
     if (!symbol) return;
@@ -248,7 +251,7 @@ export default function StockDetailScreen() {
           <View style={[styles.chartContainer, { backgroundColor: theme.card, borderColor: theme.border }]}>
             {candles.length > 0 ? (
               <>
-                <OHLCVChart candles={candles} color={chartColor} theme={theme} />
+                <OHLCVChart candles={candles} color={chartColor} />
                 <View style={styles.chartFooter}>
                   <Text style={[styles.chartFooterText, { color: theme.textSecondary, fontFamily: "Inter_400Regular" }]}>
                     {candles[0]?.date}
@@ -303,15 +306,15 @@ export default function StockDetailScreen() {
                 <View style={styles.bbRow}>
                   <View style={styles.bbItem}>
                     <Text style={[styles.bbLabel, { color: theme.textSecondary }]}>Upper</Text>
-                    <Text style={[styles.bbValue, { color: theme.negative, fontFamily: "Inter_700Bold" }]}>{lastBB.upper?.toFixed(3)}</Text>
+                    <Text style={[styles.bbValue, { color: theme.negative, fontFamily: "Inter_700Bold" }]}>{lastBB.upper.toFixed(3)}</Text>
                   </View>
                   <View style={styles.bbItem}>
                     <Text style={[styles.bbLabel, { color: theme.textSecondary }]}>Middle</Text>
-                    <Text style={[styles.bbValue, { color: theme.warning, fontFamily: "Inter_700Bold" }]}>{lastBB.middle?.toFixed(3)}</Text>
+                    <Text style={[styles.bbValue, { color: theme.warning, fontFamily: "Inter_700Bold" }]}>{lastBB.middle.toFixed(3)}</Text>
                   </View>
                   <View style={styles.bbItem}>
                     <Text style={[styles.bbLabel, { color: theme.textSecondary }]}>Lower</Text>
-                    <Text style={[styles.bbValue, { color: theme.tint, fontFamily: "Inter_700Bold" }]}>{lastBB.lower?.toFixed(3)}</Text>
+                    <Text style={[styles.bbValue, { color: theme.tint, fontFamily: "Inter_700Bold" }]}>{lastBB.lower.toFixed(3)}</Text>
                   </View>
                 </View>
               </View>
@@ -324,12 +327,10 @@ export default function StockDetailScreen() {
           <Text style={[styles.sectionTitle, { color: theme.textSecondary, fontFamily: "Inter_600SemiBold" }]}>STOCK DETAILS</Text>
           <View style={[styles.statsCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <StatRow label="Symbol" value={stock.symbol} theme={theme} />
-            <StatRow label="52W High" value={`${stock.high52w.toFixed(3)} OMR`} theme={theme} />
-            <StatRow label="52W Low" value={`${stock.low52w.toFixed(3)} OMR`} theme={theme} />
-            <StatRow label="Volume" value={stock.volume?.toLocaleString() ?? "—"} theme={theme} />
-            <StatRow label="Market Cap" value={stock.marketCap ? `${(stock.marketCap / 1e6).toFixed(0)}M OMR` : "—"} theme={theme} />
-            <StatRow label="P/E Ratio" value={stock.pe?.toFixed(1) ?? "—"} theme={theme} />
-            <StatRow label="Dividend Yield" value={stock.dividendYield ? `${stock.dividendYield.toFixed(2)}%` : "—"} theme={theme} />
+            <StatRow label="52W High" value={stock.high52w !== undefined ? `${stock.high52w.toFixed(3)} OMR` : "—"} theme={theme} />
+            <StatRow label="52W Low" value={stock.low52w !== undefined ? `${stock.low52w.toFixed(3)} OMR` : "—"} theme={theme} />
+            <StatRow label="Volume" value={stock.volume.toLocaleString()} theme={theme} />
+            <StatRow label="Market Cap" value={stock.marketCap !== undefined ? `${(stock.marketCap / 1e6).toFixed(0)}M OMR` : "—"} theme={theme} />
           </View>
         </View>
       </ScrollView>

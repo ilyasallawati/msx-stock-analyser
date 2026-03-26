@@ -1,5 +1,12 @@
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useGetStocks, useGetStockIndicators } from "@workspace/api-client-react";
+import { Ionicons } from "@expo/vector-icons";
+import {
+  useGetStocks,
+  useGetStockIndicators,
+  Stock,
+  TechnicalIndicators,
+  TechnicalIndicatorsCurrentSignals,
+  TechnicalIndicatorsBollingerBandsItem,
+} from "@workspace/api-client-react";
 import React, { useState } from "react";
 import {
   FlatList,
@@ -51,7 +58,11 @@ function RSIGauge({ value, theme }: { value: number; theme: typeof Colors.dark }
           <View style={{ flex: 40, backgroundColor: "rgba(255,165,0,0.15)" }} />
           <View style={{ flex: 30, backgroundColor: "rgba(255,69,96,0.3)", borderTopRightRadius: 4, borderBottomRightRadius: 4 }} />
         </View>
-        <View style={[styles.gaugeFill, { left: `${Math.max(1, Math.min(98, pct * 100))}%` as any, backgroundColor: color }]} />
+        <View style={[styles.gaugeIndicatorTrack]}>
+          <View style={[styles.gaugeIndicatorFill, { flex: Math.max(1, Math.min(98, pct * 100)) }]} />
+          <View style={[styles.gaugeMarker, { backgroundColor: color }]} />
+          <View style={{ flex: Math.max(1, 98 - Math.max(1, Math.min(98, pct * 100))) }} />
+        </View>
       </View>
       <View style={styles.gaugeLabels}>
         <Text style={[styles.gaugeLabelText, { color: theme.tint, fontFamily: "Inter_400Regular" }]}>Oversold 30</Text>
@@ -61,7 +72,7 @@ function RSIGauge({ value, theme }: { value: number; theme: typeof Colors.dark }
   );
 }
 
-function MiniChart({ data, color, theme }: { data: number[]; color: string; theme: typeof Colors.dark }) {
+function MiniChart({ data, color }: { data: number[]; color: string }) {
   if (!data.length) return null;
   const min = Math.min(...data);
   const max = Math.max(...data);
@@ -97,16 +108,17 @@ export default function AnalysisScreen() {
   const [showPicker, setShowPicker] = useState(false);
 
   const { data: stocks } = useGetStocks({});
-  const { data: indicators, isLoading } = useGetStockIndicators(selectedSymbol, { period });
+  const { data: indicators, isLoading } = useGetStockIndicators(selectedSymbol, { period }) as { data: TechnicalIndicators | undefined; isLoading: boolean };
 
-  const selectedStock = stocks?.find((s) => s.symbol === selectedSymbol);
+  const selectedStock: Stock | undefined = stocks?.find((s) => s.symbol === selectedSymbol);
 
-  const rsiValues = (indicators?.rsi ?? []).map((r: any) => r.value);
-  const macdValues = (indicators?.macd ?? []).map((m: any) => m.macd);
-  const sma20Values = (indicators?.sma20 ?? []).map((s: any) => s.value);
-  const bbMiddle = (indicators?.bollingerBands ?? []).map((b: any) => b.middle);
+  const rsiValues = (indicators?.rsi ?? []).map((r) => r.value);
+  const macdValues = (indicators?.macd ?? []).map((m) => m.macd);
+  const sma20Values = (indicators?.sma20 ?? []).map((s) => s.value);
+  const lastBB: TechnicalIndicatorsBollingerBandsItem | undefined = indicators?.bollingerBands?.slice(-1)[0];
+  const bbMiddle = (indicators?.bollingerBands ?? []).map((b) => b.middle);
 
-  const signals = indicators?.currentSignals;
+  const signals: TechnicalIndicatorsCurrentSignals | undefined = indicators?.currentSignals;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -145,10 +157,10 @@ export default function AnalysisScreen() {
       {showPicker && (
         <View style={[styles.pickerDropdown, { backgroundColor: theme.card, borderColor: theme.border }]}>
           <FlatList
-            data={stocks ?? []}
+            data={(stocks ?? []) as Stock[]}
             keyExtractor={(s) => s.symbol}
             style={{ maxHeight: 200 }}
-            renderItem={({ item }) => (
+            renderItem={({ item }: { item: Stock }) => (
               <Pressable
                 onPress={() => {
                   setSelectedSymbol(item.symbol);
@@ -207,7 +219,7 @@ export default function AnalysisScreen() {
                       {rsiValues[rsiValues.length - 1]?.toFixed(1)}
                     </Text>
                   </View>
-                  <MiniChart data={rsiValues.slice(-60)} color={theme.warning} theme={theme} />
+                  <MiniChart data={rsiValues.slice(-60)} color={theme.warning} />
                 </View>
               )}
 
@@ -219,36 +231,36 @@ export default function AnalysisScreen() {
                       {macdValues[macdValues.length - 1]?.toFixed(4)}
                     </Text>
                   </View>
-                  <MiniChart data={macdValues.slice(-60)} color={theme.tint} theme={theme} />
+                  <MiniChart data={macdValues.slice(-60)} color={theme.tint} />
                 </View>
               )}
 
               {sma20Values.length > 0 && (
                 <View style={[styles.chartCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
                   <View style={styles.chartHeader}>
-                    <Text style={[styles.chartName, { color: theme.text, fontFamily: "Inter_600SemiBold" }]}>SMA 20</Text>
+                    <Text style={[styles.chartName, { color: theme.text, fontFamily: "Inter_600SemiBold" }]}>SMA 20 / SMA 50</Text>
                     <Text style={[styles.chartValue, { color: "#A78BFA", fontFamily: "Inter_700Bold" }]}>
                       {sma20Values[sma20Values.length - 1]?.toFixed(3)} OMR
                     </Text>
                   </View>
-                  <MiniChart data={sma20Values.slice(-60)} color="#A78BFA" theme={theme} />
+                  <MiniChart data={sma20Values.slice(-60)} color="#A78BFA" />
                 </View>
               )}
 
-              {bbMiddle.length > 0 && (
+              {bbMiddle.length > 0 && lastBB && (
                 <View style={[styles.chartCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
                   <View style={styles.chartHeader}>
                     <Text style={[styles.chartName, { color: theme.text, fontFamily: "Inter_600SemiBold" }]}>Bollinger Bands</Text>
                     <View style={styles.bbValues}>
                       <Text style={[styles.chartValue, { color: theme.negative, fontFamily: "Inter_600SemiBold", fontSize: 11 }]}>
-                        U: {indicators?.bollingerBands?.slice(-1)[0]?.upper?.toFixed(3)}
+                        U: {lastBB.upper.toFixed(3)}
                       </Text>
                       <Text style={[styles.chartValue, { color: "#F59E0B", fontFamily: "Inter_600SemiBold", fontSize: 11 }]}>
-                        L: {indicators?.bollingerBands?.slice(-1)[0]?.lower?.toFixed(3)}
+                        L: {lastBB.lower.toFixed(3)}
                       </Text>
                     </View>
                   </View>
-                  <MiniChart data={bbMiddle.slice(-60)} color="#F59E0B" theme={theme} />
+                  <MiniChart data={bbMiddle.slice(-60)} color="#F59E0B" />
                 </View>
               )}
             </View>
@@ -288,7 +300,9 @@ const styles = StyleSheet.create({
   gaugeValue: { fontSize: 22 },
   gaugeTrack: { height: 12, borderRadius: 6, overflow: "hidden", position: "relative" },
   gaugeZones: { flexDirection: "row", position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
-  gaugeFill: { position: "absolute", top: -2, width: 4, height: 16, borderRadius: 2, marginLeft: -2 },
+  gaugeIndicatorTrack: { flexDirection: "row", position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center" },
+  gaugeIndicatorFill: { height: "100%" },
+  gaugeMarker: { width: 3, height: 16, borderRadius: 2 },
   gaugeLabels: { flexDirection: "row", justifyContent: "space-between", marginTop: 6 },
   gaugeLabelText: { fontSize: 10 },
   chartCard: { borderRadius: 14, borderWidth: 1, padding: 14, marginBottom: 10 },
