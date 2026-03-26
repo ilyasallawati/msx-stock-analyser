@@ -155,6 +155,7 @@ export default function AnalysisScreen() {
   const rsiValues = (indicators?.rsi ?? []).map((r) => r.value);
   const macdValues = (indicators?.macd ?? []).map((m) => m.macd);
   const sma20Values = (indicators?.sma20 ?? []).map((s) => s.value);
+  const ema50Values = (indicators?.ema50 ?? []).map((s) => s.value);
   const sma200Values = (indicators?.sma200 ?? []).map((s) => s.value);
   const ema200Values = (indicators?.ema200 ?? []).map((s) => s.value);
   const volumeBars: TechnicalIndicatorsVolumeBarsItem[] = indicators?.volumeBars ?? [];
@@ -287,6 +288,18 @@ export default function AnalysisScreen() {
                     </Text>
                   </View>
                   <MiniChart data={sma20Values.slice(-60)} color="#A78BFA" />
+                </View>
+              )}
+
+              {ema50Values.length > 0 && (
+                <View style={[styles.chartCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+                  <View style={styles.chartHeader}>
+                    <Text style={[styles.chartName, { color: theme.text, fontFamily: "Inter_600SemiBold" }]}>EMA 50</Text>
+                    <Text style={[styles.chartValue, { color: "#34D399", fontFamily: "Inter_700Bold" }]}>
+                      {ema50Values[ema50Values.length - 1]?.toFixed(3)} OMR
+                    </Text>
+                  </View>
+                  <MiniChart data={ema50Values.slice(-60)} color="#34D399" />
                 </View>
               )}
 

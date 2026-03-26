@@ -355,6 +355,16 @@ components:
               value:
                 type: number
             required: [date, value]
+        ema50:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              value:
+                type: number
+            required: [date, value]
         sma200:
           type: array
           items:
@@ -421,6 +431,7 @@ components:
         - sma20
         - sma50
         - ema20
+        - ema50
         - sma200
         - ema200
         - volumeBars
@@ -504,6 +515,7 @@ components:
           type: string
         priceTarget:
           type: number
+          nullable: true
         riskLevel:
           type: string
           enum: [low, medium, high]

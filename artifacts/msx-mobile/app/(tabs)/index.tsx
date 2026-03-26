@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useGetStocks } from "@workspace/api-client-react";
+import { useGetStocks, Stock } from "@workspace/api-client-react";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -16,17 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 
-interface StockItem {
-  symbol: string;
-  name: string;
-  nameAr?: string;
-  price: number;
-  change: number;
-  changePercent: number;
-  volume: number;
-  sector: string;
-  updatedAt: string;
-}
+type StockItem = Stock;
 
 function StockCard({ item, theme }: { item: StockItem; theme: typeof Colors.dark }) {
   const isPositive = item.changePercent >= 0;
@@ -55,6 +45,13 @@ function StockCard({ item, theme }: { item: StockItem; theme: typeof Colors.dark
             {Math.abs(item.changePercent).toFixed(2)}%
           </Text>
         </View>
+        {item.marketCap != null && (
+          <Text style={[styles.marketCap, { color: theme.textSecondary, fontFamily: "Inter_400Regular" }]}>
+            {item.marketCap >= 1e9
+              ? `${(item.marketCap / 1e9).toFixed(2)}B`
+              : `${(item.marketCap / 1e6).toFixed(0)}M`} OMR
+          </Text>
+        )}
       </View>
     </Pressable>
   );
@@ -221,6 +218,7 @@ const styles = StyleSheet.create({
   sectorText: { fontSize: 12, marginTop: 2 },
   cardRight: { alignItems: "flex-end", gap: 4 },
   priceText: { fontSize: 16 },
+  marketCap: { fontSize: 10 },
   changeBadge: { flexDirection: "row", alignItems: "center", paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8, gap: 2 },
   changeText: { fontSize: 12 },
   skeletonLine: { height: 14, borderRadius: 6 },

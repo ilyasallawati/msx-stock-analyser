@@ -65,6 +65,11 @@ export type TechnicalIndicatorsEma20Item = {
   value: number;
 };
 
+export type TechnicalIndicatorsEma50Item = {
+  date: string;
+  value: number;
+};
+
 export type TechnicalIndicatorsSma200Item = {
   date: string;
   value: number;
@@ -110,6 +115,7 @@ export interface TechnicalIndicators {
   sma20: TechnicalIndicatorsSma20Item[];
   sma50: TechnicalIndicatorsSma50Item[];
   ema20: TechnicalIndicatorsEma20Item[];
+  ema50: TechnicalIndicatorsEma50Item[];
   sma200: TechnicalIndicatorsSma200Item[];
   ema200: TechnicalIndicatorsEma200Item[];
   volumeBars: TechnicalIndicatorsVolumeBarsItem[];

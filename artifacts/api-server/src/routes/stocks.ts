@@ -40,6 +40,7 @@ router.get("/stocks/:symbol/indicators", (req, res) => {
   const sma20 = computeSMA(history, 20);
   const sma50 = computeSMA(history, 50);
   const ema20 = computeEMA(history, 20);
+  const ema50 = computeEMA(history, 50);
   const sma200 = computeSMA(history, 200);
   const ema200 = computeEMA(history, 200);
   const volumeBars = computeVolumeBars(history);
@@ -53,6 +54,7 @@ router.get("/stocks/:symbol/indicators", (req, res) => {
     sma20,
     sma50,
     ema20,
+    ema50,
     sma200,
     ema200,
     volumeBars,

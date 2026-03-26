@@ -106,7 +106,7 @@ function RecommendationCard({ item, theme }: { item: Recommendation; theme: type
               <Text style={[styles.detailValue, { color: theme.text, fontFamily: "Inter_400Regular" }]}>{item.newsSentiment}</Text>
             </View>
           </View>
-          {item.priceTarget !== undefined && (
+          {item.priceTarget != null && (
             <View style={[styles.detailRow, { borderTopColor: theme.border }]}>
               <Text style={[styles.detailLabel, { color: theme.textSecondary, fontFamily: "Inter_500Medium" }]}>Price Target</Text>
               <Text style={[styles.priceTarget, { color: theme.tint, fontFamily: "Inter_700Bold" }]}>{item.priceTarget.toFixed(3)} OMR</Text>
