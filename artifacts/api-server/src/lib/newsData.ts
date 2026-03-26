@@ -223,7 +223,7 @@ const STATIC_POOL: NewsArticle[] = [
     publishedAt: getRecentDate(3),
     sentiment: "negative",
     relevance: "high",
-    category: "Trade",
+    category: "Economy",
   },
   {
     id: "s007",
@@ -234,7 +234,7 @@ const STATIC_POOL: NewsArticle[] = [
     publishedAt: getRecentDate(4),
     sentiment: "positive",
     relevance: "high",
-    category: "Markets",
+    category: "Market",
   },
   {
     id: "s008",
@@ -256,7 +256,7 @@ const STATIC_POOL: NewsArticle[] = [
     publishedAt: getRecentDate(5),
     sentiment: "neutral",
     relevance: "high",
-    category: "Telecom",
+    category: "Market",
   },
   {
     id: "s010",

@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 
-const FILTERS = ["All", "Geopolitics", "Energy & Oil", "Economy", "Banking", "Market", "Global Markets"];
+const FILTERS = ["All", "Geopolitics", "Energy & Oil", "Economy", "Banking", "Market"];
 
 function SentimentPill({ sentiment, theme }: { sentiment: NewsArticleSentiment; theme: typeof Colors.dark }) {
   const config = {

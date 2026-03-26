@@ -92,8 +92,11 @@ function buildAreaPath(
 function OverlaidChart({
   candles,
   sma20,
+  ema20,
+  sma50,
   ema50,
   sma200,
+  ema200,
   bollingerBands,
   theme,
   chartColor,
@@ -101,8 +104,11 @@ function OverlaidChart({
 }: {
   candles: Ohlcv[];
   sma20: number[];
+  ema20: number[];
+  sma50: number[];
   ema50: number[];
   sma200: number[];
+  ema200: number[];
   bollingerBands: TechnicalIndicatorsBollingerBandsItem[];
   theme: typeof Colors.dark;
   chartColor: string;
@@ -125,9 +131,7 @@ function OverlaidChart({
 
   const allValues = [
     ...closes,
-    ...sma20,
-    ...ema50,
-    ...sma200,
+    ...sma20, ...ema20, ...sma50, ...ema50, ...sma200, ...ema200,
     ...bollingerBands.map((b) => b.upper),
     ...bollingerBands.map((b) => b.lower),
   ].filter((v) => v > 0);
@@ -147,8 +151,11 @@ function OverlaidChart({
   const areaPath = buildAreaPath(closes, chartW, MAIN_H, minVal, maxVal);
 
   const sma20Path = sma20.length > 1 ? buildPath(sma20, chartW, MAIN_H, minVal, maxVal) : null;
+  const ema20Path = ema20.length > 1 ? buildPath(ema20, chartW, MAIN_H, minVal, maxVal) : null;
+  const sma50Path = sma50.length > 1 ? buildPath(sma50, chartW, MAIN_H, minVal, maxVal) : null;
   const ema50Path = ema50.length > 1 ? buildPath(ema50, chartW, MAIN_H, minVal, maxVal) : null;
   const sma200Path = sma200.length > 1 ? buildPath(sma200, chartW, MAIN_H, minVal, maxVal) : null;
+  const ema200Path = ema200.length > 1 ? buildPath(ema200, chartW, MAIN_H, minVal, maxVal) : null;
 
   const bbUpperPath = bollingerBands.length > 1
     ? buildPath(bollingerBands.map((b) => b.upper), chartW, MAIN_H, minVal, maxVal)
@@ -253,11 +260,20 @@ function OverlaidChart({
           {sma200Path && (
             <Path d={sma200Path} stroke="#60A5FA" strokeWidth={1} fill="none" />
           )}
-          {sma20Path && (
-            <Path d={sma20Path} stroke="#F59E0B" strokeWidth={1} fill="none" />
+          {ema200Path && (
+            <Path d={ema200Path} stroke="#818CF8" strokeWidth={1} fill="none" strokeDasharray="4,2" />
+          )}
+          {sma50Path && (
+            <Path d={sma50Path} stroke="#FB923C" strokeWidth={1} fill="none" />
           )}
           {ema50Path && (
             <Path d={ema50Path} stroke="#34D399" strokeWidth={1} fill="none" />
+          )}
+          {sma20Path && (
+            <Path d={sma20Path} stroke="#F59E0B" strokeWidth={1} fill="none" />
+          )}
+          {ema20Path && (
+            <Path d={ema20Path} stroke="#FCD34D" strokeWidth={0.8} fill="none" strokeDasharray="3,2" />
           )}
 
           <Path d={areaPath} fill="url(#areaGrad2)" />
@@ -458,8 +474,11 @@ export default function AnalysisScreen() {
   const candles: Ohlcv[] = (stockDetail?.history ?? []).slice(-90);
 
   const sma20 = (indicators?.sma20 ?? []).map((s) => s.value);
+  const ema20 = (indicators?.ema20 ?? []).map((s) => s.value);
+  const sma50 = (indicators?.sma50 ?? []).map((s) => s.value);
   const ema50 = (indicators?.ema50 ?? []).map((s) => s.value);
   const sma200 = (indicators?.sma200 ?? []).map((s) => s.value);
+  const ema200 = (indicators?.ema200 ?? []).map((s) => s.value);
   const bollingerBands: TechnicalIndicatorsBollingerBandsItem[] = indicators?.bollingerBands ?? [];
   const rsiValues = (indicators?.rsi ?? []).map((r) => r.value);
   const macdValues = (indicators?.macd ?? []).map((m) => m.macd);
@@ -476,8 +495,11 @@ export default function AnalysisScreen() {
   const macdMax = macdAll.length ? Math.max(...macdAll) : 0.01;
 
   const lastSma20 = sma20[sma20.length - 1];
+  const lastEma20 = ema20[ema20.length - 1];
+  const lastSma50 = sma50[sma50.length - 1];
   const lastEma50 = ema50[ema50.length - 1];
   const lastSma200 = sma200[sma200.length - 1];
+  const lastEma200 = ema200[ema200.length - 1];
   const lastBB = bollingerBands[bollingerBands.length - 1];
 
   const onCrosshair = useCallback(
@@ -594,8 +616,11 @@ export default function AnalysisScreen() {
                 <OverlaidChart
                   candles={candles}
                   sma20={sma20}
+                  ema20={ema20}
+                  sma50={sma50}
                   ema50={ema50}
                   sma200={sma200}
+                  ema200={ema200}
                   bollingerBands={bollingerBands}
                   theme={theme}
                   chartColor={chartColor}
@@ -607,11 +632,20 @@ export default function AnalysisScreen() {
                   {lastSma20 !== undefined && (
                     <LegendDot color="#F59E0B" label="SMA20" value={lastSma20.toFixed(3)} />
                   )}
+                  {lastEma20 !== undefined && (
+                    <LegendDot color="#FCD34D" label="EMA20" value={lastEma20.toFixed(3)} />
+                  )}
+                  {lastSma50 !== undefined && (
+                    <LegendDot color="#FB923C" label="SMA50" value={lastSma50.toFixed(3)} />
+                  )}
                   {lastEma50 !== undefined && (
                     <LegendDot color="#34D399" label="EMA50" value={lastEma50.toFixed(3)} />
                   )}
                   {lastSma200 !== undefined && (
                     <LegendDot color="#60A5FA" label="SMA200" value={lastSma200.toFixed(3)} />
+                  )}
+                  {lastEma200 !== undefined && (
+                    <LegendDot color="#818CF8" label="EMA200" value={lastEma200.toFixed(3)} />
                   )}
                   {lastBB && (
                     <LegendDot color="#A855F7" label="BB" value={`${lastBB.lower.toFixed(3)}–${lastBB.upper.toFixed(3)}`} />

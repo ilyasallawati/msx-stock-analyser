@@ -162,7 +162,7 @@ Return ONLY valid JSON, no markdown formatting.`;
 
 router.get("/recommendations", async (_req, res) => {
   try {
-    const stocks = (await getAllStocks()).slice(0, 8);
+    const stocks = await getAllStocks();
     const results = await Promise.allSettled(stocks.map((s) => generateRecommendation(s.symbol)));
     const recommendations = results
       .map((r) => (r.status === "fulfilled" ? r.value : null))
