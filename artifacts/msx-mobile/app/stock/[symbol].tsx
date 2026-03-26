@@ -397,6 +397,12 @@ export default function StockDetailScreen() {
                 </Text>
               </View>
             </View>
+            {stock.isSimulated && (
+              <View style={styles.simulatedTag}>
+                <Ionicons name="warning-outline" size={12} color="#F59E0B" />
+                <Text style={[styles.simulatedTagText, { fontFamily: "Inter_400Regular" }]}>Estimated price — live feed unavailable</Text>
+              </View>
+            )}
           </View>
 
           <View style={styles.chartSection}>
@@ -531,6 +537,8 @@ const styles = StyleSheet.create({
   currency: { fontSize: 16 },
   changePill: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 4 },
   changeVal: { fontSize: 14 },
+  simulatedTag: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 },
+  simulatedTagText: { fontSize: 11, color: "#F59E0B" },
   chartSection: { padding: 16 },
   periodRow: { flexDirection: "row", gap: 8, marginBottom: 12 },
   periodBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 10, borderWidth: 1 },

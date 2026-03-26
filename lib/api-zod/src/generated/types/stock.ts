@@ -19,4 +19,6 @@ export interface Stock {
   high52w?: number;
   low52w?: number;
   updatedAt: string;
+  /** True when price data comes from reference estimates rather than live MSX feed */
+  isSimulated: boolean;
 }

@@ -28,6 +28,7 @@ export interface StockData {
   high52w: number;
   low52w: number;
   updatedAt: string;
+  isSimulated: boolean;
 }
 
 export interface OHLCV {
@@ -39,7 +40,9 @@ export interface OHLCV {
   volume: number;
 }
 
-const MSX_REFERENCE_DATA: StockData[] = [
+type StockTemplate = Omit<StockData, "isSimulated">;
+
+const MSX_REFERENCE_DATA: StockTemplate[] = [
   { symbol: "BKMB", name: "Bank Muscat", nameAr: "بنك مسقط", price: 0.432, change: 0.005, changePercent: 1.17, volume: 1250000, marketCap: 1760000000, sector: "Banking", high52w: 0.475, low52w: 0.385, updatedAt: new Date().toISOString() },
   { symbol: "OIIB", name: "Oman International Development and Investment", nameAr: "عمان للاستثمار", price: 0.198, change: -0.003, changePercent: -1.49, volume: 450000, marketCap: 234000000, sector: "Investment", high52w: 0.230, low52w: 0.170, updatedAt: new Date().toISOString() },
   { symbol: "BKDB", name: "Bank Dhofar", nameAr: "بنك ظفار", price: 0.118, change: 0.002, changePercent: 1.72, volume: 890000, marketCap: 450000000, sector: "Banking", high52w: 0.135, low52w: 0.095, updatedAt: new Date().toISOString() },
@@ -176,17 +179,19 @@ async function getStocksWithLiveData(): Promise<StockData[]> {
   }
 
   const liveUpdates = await fetchLiveMsxData();
-  const stocks = MSX_REFERENCE_DATA.map((s) => {
+  const updatedAt = new Date().toISOString();
+  const stocks: StockData[] = MSX_REFERENCE_DATA.map((s) => {
     const live = liveUpdates?.get(s.symbol);
     if (live) {
-      return { ...s, ...live, updatedAt: new Date().toISOString() };
+      return { ...s, ...live, updatedAt, isSimulated: false };
     }
     return {
       ...s,
       price: addNoise(s.price, 0.005),
       change: addNoise(s.change, 0.1),
       changePercent: addNoise(s.changePercent, 0.1),
-      updatedAt: new Date().toISOString(),
+      updatedAt,
+      isSimulated: true,
     };
   });
 

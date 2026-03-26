@@ -22,6 +22,8 @@ export interface Stock {
   high52w?: number;
   low52w?: number;
   updatedAt: string;
+  /** True when price data comes from reference estimates rather than live MSX feed */
+  isSimulated: boolean;
 }
 
 export interface Ohlcv {
@@ -80,10 +82,10 @@ export type TechnicalIndicatorsEma200Item = {
   value: number;
 };
 
-export type TechnicalIndicatorsVolumeBarDirection =
-  (typeof TechnicalIndicatorsVolumeBarDirection)[keyof typeof TechnicalIndicatorsVolumeBarDirection];
+export type TechnicalIndicatorsVolumeBarsItemDirection =
+  (typeof TechnicalIndicatorsVolumeBarsItemDirection)[keyof typeof TechnicalIndicatorsVolumeBarsItemDirection];
 
-export const TechnicalIndicatorsVolumeBarDirection = {
+export const TechnicalIndicatorsVolumeBarsItemDirection = {
   up: "up",
   down: "down",
 } as const;
@@ -91,7 +93,7 @@ export const TechnicalIndicatorsVolumeBarDirection = {
 export type TechnicalIndicatorsVolumeBarsItem = {
   date: string;
   volume: number;
-  direction: TechnicalIndicatorsVolumeBarDirection;
+  direction: TechnicalIndicatorsVolumeBarsItemDirection;
 };
 
 export type TechnicalIndicatorsBollingerBandsItem = {
@@ -190,7 +192,7 @@ export interface Recommendation {
   rationale: string;
   technicalSummary: string;
   newsSentiment: string;
-  priceTarget?: number;
+  priceTarget?: number | null;
   riskLevel: RecommendationRiskLevel;
   generatedAt: string;
 }

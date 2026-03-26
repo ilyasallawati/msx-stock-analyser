@@ -87,6 +87,8 @@ export default function MarketScreen() {
 
   const { data: stocks, isLoading, refetch, isRefetching } = useGetStocks({});
 
+  const isSimulated = stocks?.[0]?.isSimulated ?? false;
+
   const filtered = (stocks ?? []).filter((s) => {
     const matchSearch =
       search.length === 0 ||
@@ -107,9 +109,11 @@ export default function MarketScreen() {
             <Text style={[styles.headerLabel, { color: theme.textSecondary, fontFamily: "Inter_400Regular" }]}>Muscat Stock Exchange</Text>
             <Text style={[styles.headerTitle, { color: theme.text, fontFamily: "Inter_700Bold" }]}>Market</Text>
           </View>
-          <View style={[styles.liveBadge, { backgroundColor: "rgba(0,200,150,0.12)" }]}>
-            <View style={[styles.liveDot, { backgroundColor: theme.tint }]} />
-            <Text style={[styles.liveText, { color: theme.tint, fontFamily: "Inter_600SemiBold" }]}>LIVE</Text>
+          <View style={[styles.liveBadge, { backgroundColor: isSimulated ? "rgba(245,158,11,0.12)" : "rgba(0,200,150,0.12)" }]}>
+            <View style={[styles.liveDot, { backgroundColor: isSimulated ? "#F59E0B" : theme.tint }]} />
+            <Text style={[styles.liveText, { color: isSimulated ? "#F59E0B" : theme.tint, fontFamily: "Inter_600SemiBold" }]}>
+              {isSimulated ? "EST." : "LIVE"}
+            </Text>
           </View>
         </View>
 
@@ -130,6 +134,16 @@ export default function MarketScreen() {
           )}
         </View>
       </View>
+
+      {/* Simulated data notice */}
+      {isSimulated && !isLoading && (
+        <View style={styles.simulatedBanner}>
+          <Ionicons name="warning-outline" size={14} color="#F59E0B" />
+          <Text style={styles.simulatedBannerText}>
+            Estimated prices — live MSX feed unavailable
+          </Text>
+        </View>
+      )}
 
       {/* Sector filter */}
       <FlatList
@@ -203,6 +217,8 @@ const styles = StyleSheet.create({
   liveBadge: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 5 },
   liveDot: { width: 6, height: 6, borderRadius: 3 },
   liveText: { fontSize: 11, letterSpacing: 1 },
+  simulatedBanner: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: "rgba(245,158,11,0.08)", borderBottomWidth: StyleSheet.hairlineWidth, borderColor: "rgba(245,158,11,0.3)" },
+  simulatedBannerText: { fontSize: 12, color: "#F59E0B", flex: 1, fontFamily: "Inter_400Regular" },
   searchBar: { flexDirection: "row", alignItems: "center", borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
   searchInput: { flex: 1, fontSize: 15, padding: 0 },
   sectorList: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },

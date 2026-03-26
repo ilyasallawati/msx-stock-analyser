@@ -32,6 +32,11 @@ export const GetStocksResponseItem = zod.object({
   high52w: zod.number().optional(),
   low52w: zod.number().optional(),
   updatedAt: zod.string(),
+  isSimulated: zod
+    .boolean()
+    .describe(
+      "True when price data comes from reference estimates rather than live MSX feed",
+    ),
 });
 export const GetStocksResponse = zod.array(GetStocksResponseItem);
 
@@ -64,6 +69,11 @@ export const GetStockDetailResponse = zod.object({
     high52w: zod.number().optional(),
     low52w: zod.number().optional(),
     updatedAt: zod.string(),
+    isSimulated: zod
+      .boolean()
+      .describe(
+        "True when price data comes from reference estimates rather than live MSX feed",
+      ),
   }),
   history: zod.array(
     zod.object({
@@ -126,6 +136,31 @@ export const GetStockIndicatorsResponse = zod.object({
       value: zod.number(),
     }),
   ),
+  ema50: zod.array(
+    zod.object({
+      date: zod.string(),
+      value: zod.number(),
+    }),
+  ),
+  sma200: zod.array(
+    zod.object({
+      date: zod.string(),
+      value: zod.number(),
+    }),
+  ),
+  ema200: zod.array(
+    zod.object({
+      date: zod.string(),
+      value: zod.number(),
+    }),
+  ),
+  volumeBars: zod.array(
+    zod.object({
+      date: zod.string(),
+      volume: zod.number(),
+      direction: zod.enum(["up", "down"]),
+    }),
+  ),
   bollingerBands: zod.array(
     zod.object({
       date: zod.string(),
@@ -185,6 +220,11 @@ export const GetWatchlistResponseItem = zod.object({
       high52w: zod.number().optional(),
       low52w: zod.number().optional(),
       updatedAt: zod.string(),
+      isSimulated: zod
+        .boolean()
+        .describe(
+          "True when price data comes from reference estimates rather than live MSX feed",
+        ),
     })
     .optional(),
 });
@@ -219,7 +259,7 @@ export const GetRecommendationsResponseItem = zod.object({
   rationale: zod.string(),
   technicalSummary: zod.string(),
   newsSentiment: zod.string(),
-  priceTarget: zod.number().optional(),
+  priceTarget: zod.number().nullish(),
   riskLevel: zod.enum(["low", "medium", "high"]),
   generatedAt: zod.string(),
 });
@@ -242,7 +282,7 @@ export const GetRecommendationForStockResponse = zod.object({
   rationale: zod.string(),
   technicalSummary: zod.string(),
   newsSentiment: zod.string(),
-  priceTarget: zod.number().optional(),
+  priceTarget: zod.number().nullish(),
   riskLevel: zod.enum(["low", "medium", "high"]),
   generatedAt: zod.string(),
 });

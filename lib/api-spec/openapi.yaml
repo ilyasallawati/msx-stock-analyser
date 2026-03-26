@@ -250,6 +250,9 @@ components:
           type: number
         updatedAt:
           type: string
+        isSimulated:
+          type: boolean
+          description: True when price data comes from reference estimates rather than live MSX feed
       required:
         - symbol
         - name
@@ -259,6 +262,7 @@ components:
         - volume
         - sector
         - updatedAt
+        - isSimulated
 
     OHLCV:
       type: object

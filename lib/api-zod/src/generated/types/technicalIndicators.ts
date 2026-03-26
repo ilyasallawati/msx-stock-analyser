@@ -7,11 +7,15 @@
  */
 import type { TechnicalIndicatorsBollingerBandsItem } from "./technicalIndicatorsBollingerBandsItem";
 import type { TechnicalIndicatorsCurrentSignals } from "./technicalIndicatorsCurrentSignals";
+import type { TechnicalIndicatorsEma200Item } from "./technicalIndicatorsEma200Item";
 import type { TechnicalIndicatorsEma20Item } from "./technicalIndicatorsEma20Item";
+import type { TechnicalIndicatorsEma50Item } from "./technicalIndicatorsEma50Item";
 import type { TechnicalIndicatorsMacdItem } from "./technicalIndicatorsMacdItem";
 import type { TechnicalIndicatorsRsiItem } from "./technicalIndicatorsRsiItem";
+import type { TechnicalIndicatorsSma200Item } from "./technicalIndicatorsSma200Item";
 import type { TechnicalIndicatorsSma20Item } from "./technicalIndicatorsSma20Item";
 import type { TechnicalIndicatorsSma50Item } from "./technicalIndicatorsSma50Item";
+import type { TechnicalIndicatorsVolumeBarsItem } from "./technicalIndicatorsVolumeBarsItem";
 
 export interface TechnicalIndicators {
   symbol: string;
@@ -20,6 +24,10 @@ export interface TechnicalIndicators {
   sma20: TechnicalIndicatorsSma20Item[];
   sma50: TechnicalIndicatorsSma50Item[];
   ema20: TechnicalIndicatorsEma20Item[];
+  ema50: TechnicalIndicatorsEma50Item[];
+  sma200: TechnicalIndicatorsSma200Item[];
+  ema200: TechnicalIndicatorsEma200Item[];
+  volumeBars: TechnicalIndicatorsVolumeBarsItem[];
   bollingerBands: TechnicalIndicatorsBollingerBandsItem[];
   currentSignals: TechnicalIndicatorsCurrentSignals;
 }

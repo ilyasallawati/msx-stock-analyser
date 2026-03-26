@@ -16,7 +16,7 @@ export interface Recommendation {
   rationale: string;
   technicalSummary: string;
   newsSentiment: string;
-  priceTarget?: number;
+  priceTarget?: number | null;
   riskLevel: RecommendationRiskLevel;
   generatedAt: string;
 }
