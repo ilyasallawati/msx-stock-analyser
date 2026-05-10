@@ -1,16 +1,17 @@
 /**
  * MSX (Muscat Stock Exchange) data provider.
  *
- * The MSX does not publish a documented public REST API.
- * On startup, we attempt to fetch live quotes from the MSX website
- * (msm.gov.om) which provides market data as HTML tables.
- * If the fetch fails or times out, we fall back to seeded reference data
- * (real companies, approximate prices/market caps) with minor noise to
- * simulate intraday movement.
+ * Fetches live/delayed market data from the official MSX website (msx.om)
+ * via the undocumented internal JSON API used by the market-watch-custom.aspx page.
  *
- * OHLCV history is generated using a realistic random-walk model seeded
- * from each stock's current price, since no historical data endpoint is
- * publicly available from the MSX.
+ * Endpoint: POST https://www.msx.om/APIPage.aspx/GetPageData
+ * - Requires a session cookie obtained via a GET on the market watch page
+ * - Response is ASP.NET PageMethod JSON: { d: "<jsonstring>|<sort_suffix>" }
+ * - The inner JSON contains { Status, Data: [{ MarketList: [stock, ...] }] }
+ * - Prices are delayed ~15 minutes during market hours
+ *
+ * Falls back to seeded reference data when the fetch fails (dev environment
+ * DNS blocks msx.om; production can reach it).
  */
 
 import { logger } from "./logger";
@@ -43,71 +44,176 @@ export interface OHLCV {
 type StockTemplate = Omit<StockData, "isSimulated">;
 
 const MSX_REFERENCE_DATA: StockTemplate[] = [
-  { symbol: "BKMB", name: "Bank Muscat", nameAr: "بنك مسقط", price: 0.432, change: 0.005, changePercent: 1.17, volume: 1250000, marketCap: 1760000000, sector: "Banking", high52w: 0.475, low52w: 0.385, updatedAt: new Date().toISOString() },
-  { symbol: "OIIB", name: "Oman International Development and Investment", nameAr: "عمان للاستثمار", price: 0.198, change: -0.003, changePercent: -1.49, volume: 450000, marketCap: 234000000, sector: "Investment", high52w: 0.230, low52w: 0.170, updatedAt: new Date().toISOString() },
-  { symbol: "BKDB", name: "Bank Dhofar", nameAr: "بنك ظفار", price: 0.118, change: 0.002, changePercent: 1.72, volume: 890000, marketCap: 450000000, sector: "Banking", high52w: 0.135, low52w: 0.095, updatedAt: new Date().toISOString() },
-  { symbol: "BKNI", name: "National Bank of Oman", nameAr: "البنك الوطني العماني", price: 0.297, change: -0.001, changePercent: -0.34, volume: 670000, marketCap: 620000000, sector: "Banking", high52w: 0.335, low52w: 0.262, updatedAt: new Date().toISOString() },
-  { symbol: "OML", name: "Oman Telecommunications", nameAr: "عمانتل", price: 0.741, change: 0.011, changePercent: 1.51, volume: 320000, marketCap: 2280000000, sector: "Telecom", high52w: 0.820, low52w: 0.660, updatedAt: new Date().toISOString() },
-  { symbol: "ORDS", name: "Ooredoo Oman", nameAr: "أوريدو عمان", price: 0.551, change: -0.009, changePercent: -1.61, volume: 280000, marketCap: 870000000, sector: "Telecom", high52w: 0.610, low52w: 0.490, updatedAt: new Date().toISOString() },
-  { symbol: "MEDS", name: "Al Maha Petroleum", nameAr: "المها للبترول", price: 2.154, change: 0.032, changePercent: 1.51, volume: 145000, marketCap: 568000000, sector: "Energy", high52w: 2.350, low52w: 1.890, updatedAt: new Date().toISOString() },
-  { symbol: "OMVS", name: "Oman Oil Marketing", nameAr: "عمان لتسويق النفط", price: 0.786, change: -0.014, changePercent: -1.75, volume: 198000, marketCap: 362000000, sector: "Energy", high52w: 0.870, low52w: 0.690, updatedAt: new Date().toISOString() },
-  { symbol: "ORPD", name: "Oman Refineries", nameAr: "مصافي عمان", price: 0.167, change: 0.004, changePercent: 2.45, volume: 520000, marketCap: 180000000, sector: "Energy", high52w: 0.195, low52w: 0.140, updatedAt: new Date().toISOString() },
-  { symbol: "ALRM", name: "Al Rawabi Development", nameAr: "الروابي للتطوير", price: 0.089, change: -0.002, changePercent: -2.20, volume: 1100000, marketCap: 52000000, sector: "Real Estate", high52w: 0.112, low52w: 0.075, updatedAt: new Date().toISOString() },
-  { symbol: "OMIC", name: "Oman Investment & Finance", nameAr: "للاستثمار والتمويل", price: 0.328, change: 0.006, changePercent: 1.86, volume: 385000, marketCap: 145000000, sector: "Investment", high52w: 0.365, low52w: 0.290, updatedAt: new Date().toISOString() },
-  { symbol: "ACOI", name: "Al Anwar Ceramic Tiles", nameAr: "الأنوار للسيراميك", price: 0.112, change: 0.001, changePercent: 0.90, volume: 780000, marketCap: 84000000, sector: "Industrial", high52w: 0.135, low52w: 0.095, updatedAt: new Date().toISOString() },
-  { symbol: "BKFM", name: "Bank of Muscat (Faysal)", nameAr: "بنك فيصل", price: 0.245, change: -0.005, changePercent: -2.00, volume: 560000, marketCap: 298000000, sector: "Banking", high52w: 0.278, low52w: 0.210, updatedAt: new Date().toISOString() },
-  { symbol: "SRMG", name: "Suhail Bahwan Automobiles", nameAr: "سهيل بهوان للسيارات", price: 1.120, change: 0.015, changePercent: 1.36, volume: 89000, marketCap: 420000000, sector: "Industrial", high52w: 1.250, low52w: 0.980, updatedAt: new Date().toISOString() },
-  { symbol: "HBMO", name: "Hsbc Bank Oman", nameAr: "بنك HSBC عمان", price: 0.153, change: 0.003, changePercent: 2.00, volume: 430000, marketCap: 246000000, sector: "Banking", high52w: 0.175, low52w: 0.132, updatedAt: new Date().toISOString() },
-  { symbol: "SCAB", name: "Standard Chartered", nameAr: "ستاندرد تشارترد", price: 0.213, change: -0.004, changePercent: -1.84, volume: 310000, marketCap: 178000000, sector: "Banking", high52w: 0.240, low52w: 0.185, updatedAt: new Date().toISOString() },
-  { symbol: "OQEP", name: "OQ Exploration & Production", nameAr: "أوكيو للاستكشاف", price: 1.650, change: 0.025, changePercent: 1.54, volume: 210000, marketCap: 890000000, sector: "Energy", high52w: 1.820, low52w: 1.420, updatedAt: new Date().toISOString() },
-  { symbol: "CCOB", name: "Construction Company of Oman", nameAr: "شركة البناء العمانية", price: 0.079, change: -0.001, changePercent: -1.25, volume: 950000, marketCap: 65000000, sector: "Industrial", high52w: 0.098, low52w: 0.065, updatedAt: new Date().toISOString() },
+  { symbol: "BKMB", name: "Bank Muscat", nameAr: "بنك مسقط", price: 0.460, change: 0.002, changePercent: 0.44, volume: 33237089, marketCap: 1760000000, sector: "Banking", high52w: 0.515, low52w: 0.391, updatedAt: new Date().toISOString() },
+  { symbol: "BKDB", name: "Bank Dhofar", nameAr: "بنك ظفار", price: 0.210, change: -0.005, changePercent: -2.33, volume: 2790820, marketCap: 450000000, sector: "Banking", high52w: 0.235, low52w: 0.178, updatedAt: new Date().toISOString() },
+  { symbol: "BKSB", name: "Sohar International Bank", nameAr: "بنك صحار الدولي", price: 0.232, change: 0.000, changePercent: 0.00, volume: 46006748, marketCap: 620000000, sector: "Banking", high52w: 0.260, low52w: 0.197, updatedAt: new Date().toISOString() },
+  { symbol: "NBOB", name: "National Bank of Oman", nameAr: "البنك الوطني العماني", price: 0.420, change: 0.002, changePercent: 0.48, volume: 10644, marketCap: 580000000, sector: "Banking", high52w: 0.470, low52w: 0.357, updatedAt: new Date().toISOString() },
+  { symbol: "BKNZ", name: "Bank Nizwa", nameAr: "بنك نزوى", price: 0.149, change: -0.001, changePercent: -0.67, volume: 192874, marketCap: 198000000, sector: "Banking", high52w: 0.167, low52w: 0.127, updatedAt: new Date().toISOString() },
+  { symbol: "OTEL", name: "Oman Telecommunications", nameAr: "العمانية للاتصالات", price: 1.469, change: -0.010, changePercent: -0.68, volume: 3130596, marketCap: 2280000000, sector: "Telecom", high52w: 1.645, low52w: 1.249, updatedAt: new Date().toISOString() },
+  { symbol: "ORDS", name: "Ooredoo Oman", nameAr: "أُريدو", price: 0.363, change: -0.002, changePercent: -0.55, volume: 43750, marketCap: 870000000, sector: "Telecom", high52w: 0.407, low52w: 0.309, updatedAt: new Date().toISOString() },
+  { symbol: "OQEP", name: "OQ Exploration & Production", nameAr: "أوكيو للاستكشاف والإنتاج", price: 0.507, change: -0.003, changePercent: -0.59, volume: 8752521, marketCap: 890000000, sector: "Energy", high52w: 0.568, low52w: 0.431, updatedAt: new Date().toISOString() },
+  { symbol: "OQGN", name: "OQ Gas Networks", nameAr: "أوكيو لشبكات الغاز", price: 0.273, change: 0.001, changePercent: 0.37, volume: 26774702, marketCap: 520000000, sector: "Energy", high52w: 0.306, low52w: 0.232, updatedAt: new Date().toISOString() },
+  { symbol: "OQBI", name: "OQ Base Industries", nameAr: "أوكيو للصناعات الأساسية", price: 0.320, change: 0.000, changePercent: 0.00, volume: 14558505, marketCap: 380000000, sector: "Energy", high52w: 0.358, low52w: 0.272, updatedAt: new Date().toISOString() },
+  { symbol: "OOMS", name: "Oman Oil Marketing", nameAr: "النفط العمانية للتسويق", price: 1.200, change: 0.000, changePercent: 0.00, volume: 456, marketCap: 362000000, sector: "Energy", high52w: 1.344, low52w: 1.020, updatedAt: new Date().toISOString() },
+  { symbol: "ABRJ", name: "Abraj Energy Services", nameAr: "أبراج للخدمات النفطية", price: 0.493, change: -0.002, changePercent: -0.40, volume: 825087, marketCap: 210000000, sector: "Energy", high52w: 0.552, low52w: 0.419, updatedAt: new Date().toISOString() },
+  { symbol: "MHAS", name: "Al Maha Petroleum Products", nameAr: "المها للبترول", price: 1.155, change: -0.003, changePercent: -0.26, volume: 390, marketCap: 568000000, sector: "Energy", high52w: 1.294, low52w: 0.982, updatedAt: new Date().toISOString() },
+  { symbol: "PHPC", name: "Phoenix Power", nameAr: "العنقاء للطاقة", price: 0.224, change: -0.003, changePercent: -1.33, volume: 181418, marketCap: 180000000, sector: "Energy", high52w: 0.251, low52w: 0.190, updatedAt: new Date().toISOString() },
+  { symbol: "MSPW", name: "Musandam Power", nameAr: "مسندم للطاقة", price: 0.350, change: 0.008, changePercent: 2.34, volume: 4567, marketCap: 95000000, sector: "Energy", high52w: 0.392, low52w: 0.297, updatedAt: new Date().toISOString() },
+  { symbol: "SUWP", name: "Al Suwadi Power", nameAr: "السوادي للطاقة", price: 0.203, change: 0.005, changePercent: 2.51, volume: 1061820, marketCap: 85000000, sector: "Energy", high52w: 0.227, low52w: 0.173, updatedAt: new Date().toISOString() },
+  { symbol: "BATP", name: "Albatinah Power", nameAr: "الباطنة للطاقة", price: 0.203, change: 0.004, changePercent: 2.01, volume: 1343234, marketCap: 78000000, sector: "Energy", high52w: 0.227, low52w: 0.173, updatedAt: new Date().toISOString() },
+  { symbol: "BRDE", name: "Barka Desalination", nameAr: "بركاء لتحلية المياه", price: 0.174, change: 0.000, changePercent: 0.00, volume: 0, marketCap: 65000000, sector: "Energy", high52w: 0.195, low52w: 0.148, updatedAt: new Date().toISOString() },
+  { symbol: "BWPC", name: "Barka Water & Power", nameAr: "بركاء للمياه والطاقة", price: 0.171, change: 0.000, changePercent: 0.00, volume: 0, marketCap: 58000000, sector: "Energy", high52w: 0.192, low52w: 0.145, updatedAt: new Date().toISOString() },
+  { symbol: "SSPW", name: "Sembcorp Salalah Power", nameAr: "سيمبكورب صلالة", price: 0.263, change: 0.000, changePercent: 0.00, volume: 77128, marketCap: 72000000, sector: "Energy", high52w: 0.295, low52w: 0.224, updatedAt: new Date().toISOString() },
+  { symbol: "SMNP", name: "SMN Power Holding", nameAr: "اس ام ان باور القابضة", price: 0.223, change: 0.000, changePercent: 0.00, volume: 0, marketCap: 55000000, sector: "Energy", high52w: 0.250, low52w: 0.190, updatedAt: new Date().toISOString() },
+  { symbol: "OMVS", name: "Ominvest", nameAr: "أومينفست", price: 0.393, change: -0.001, changePercent: -0.25, volume: 200, marketCap: 145000000, sector: "Investment", high52w: 0.440, low52w: 0.334, updatedAt: new Date().toISOString() },
+  { symbol: "AAIC", name: "Alanwar Investment", nameAr: "الأنوار للإستثمارات", price: 0.186, change: 0.003, changePercent: 1.64, volume: 193999, marketCap: 84000000, sector: "Investment", high52w: 0.208, low52w: 0.158, updatedAt: new Date().toISOString() },
+  { symbol: "GFIC", name: "Global Financial Investment", nameAr: "الدولية للاستثمارات المالية", price: 0.331, change: 0.001, changePercent: 0.30, volume: 163000, marketCap: 98000000, sector: "Investment", high52w: 0.371, low52w: 0.281, updatedAt: new Date().toISOString() },
+  { symbol: "DIDI", name: "Dhofar Intl Development", nameAr: "ظفار الدولية للتنمية", price: 0.344, change: 0.000, changePercent: 0.00, volume: 112, marketCap: 62000000, sector: "Investment", high52w: 0.385, low52w: 0.292, updatedAt: new Date().toISOString() },
+  { symbol: "OEIO", name: "Oman Emirates Investment", nameAr: "عمان والإمارات القابضة", price: 0.173, change: -0.001, changePercent: -0.57, volume: 81500, marketCap: 48000000, sector: "Investment", high52w: 0.194, low52w: 0.147, updatedAt: new Date().toISOString() },
+  { symbol: "ONES", name: "Oman National Engineering", nameAr: "الوطنية العمانية للهندسة", price: 0.156, change: 0.002, changePercent: 1.30, volume: 33000, marketCap: 42000000, sector: "Investment", high52w: 0.175, low52w: 0.133, updatedAt: new Date().toISOString() },
+  { symbol: "AOFS", name: "Al Omaniya Financial Services", nameAr: "العمانية لخدمات التمويل", price: 0.165, change: 0.000, changePercent: 0.00, volume: 49300, marketCap: 55000000, sector: "Financial", high52w: 0.185, low52w: 0.140, updatedAt: new Date().toISOString() },
+  { symbol: "UFCI", name: "United Finance", nameAr: "المتحدة للتمويل", price: 0.090, change: 0.000, changePercent: 0.00, volume: 335800, marketCap: 38000000, sector: "Financial", high52w: 0.101, low52w: 0.076, updatedAt: new Date().toISOString() },
+  { symbol: "OUIC", name: "Oman United Insurance", nameAr: "العمانية المتحدة للتأمين", price: 0.370, change: 0.000, changePercent: 0.00, volume: 0, marketCap: 72000000, sector: "Financial", high52w: 0.414, low52w: 0.315, updatedAt: new Date().toISOString() },
+  { symbol: "AMAT", name: "Madina Takaful", nameAr: "المدينة تكافل", price: 0.124, change: 0.000, changePercent: 0.00, volume: 62827, marketCap: 32000000, sector: "Financial", high52w: 0.139, low52w: 0.105, updatedAt: new Date().toISOString() },
+  { symbol: "SIHC", name: "Al Sharqiya Investment", nameAr: "الشرقية للاستثمار القابضة", price: 0.115, change: 0.000, changePercent: 0.00, volume: 0, marketCap: 28000000, sector: "Investment", high52w: 0.129, low52w: 0.098, updatedAt: new Date().toISOString() },
+  { symbol: "ASCO", name: "Asyad Shipping", nameAr: "اسياد للنقل البحري", price: 0.306, change: -0.003, changePercent: -0.97, volume: 3830493, marketCap: 420000000, sector: "Services", high52w: 0.343, low52w: 0.260, updatedAt: new Date().toISOString() },
+  { symbol: "RNSS", name: "Renaissance Services", nameAr: "النهضة للخدمات", price: 0.365, change: -0.003, changePercent: -0.82, volume: 90292, marketCap: 178000000, sector: "Services", high52w: 0.409, low52w: 0.310, updatedAt: new Date().toISOString() },
+  { symbol: "AJSS", name: "Aljazeera Services", nameAr: "الجزيرة للخدمات", price: 0.295, change: 0.007, changePercent: 2.43, volume: 22800, marketCap: 48000000, sector: "Services", high52w: 0.330, low52w: 0.251, updatedAt: new Date().toISOString() },
+  { symbol: "OCAI", name: "Oman Cables Industry", nameAr: "صناعة الكابلات العمانية", price: 2.880, change: -0.120, changePercent: -4.00, volume: 4000, marketCap: 185000000, sector: "Industrial", high52w: 3.226, low52w: 2.448, updatedAt: new Date().toISOString() },
+  { symbol: "OCOI", name: "Oman Cement", nameAr: "الإسمنت العمانية", price: 0.550, change: 0.000, changePercent: 0.00, volume: 100, marketCap: 95000000, sector: "Industrial", high52w: 0.616, low52w: 0.468, updatedAt: new Date().toISOString() },
+  { symbol: "ATMI", name: "Jazeera Steel Products", nameAr: "منتجات الفولاذ للجزيرة", price: 0.775, change: -0.025, changePercent: -3.13, volume: 55124, marketCap: 125000000, sector: "Industrial", high52w: 0.868, low52w: 0.659, updatedAt: new Date().toISOString() },
+  { symbol: "GMPI", name: "Gulf Mushroom Products", nameAr: "منتجات الفطر الخليجية", price: 0.424, change: 0.002, changePercent: 0.47, volume: 13546, marketCap: 42000000, sector: "Industrial", high52w: 0.475, low52w: 0.360, updatedAt: new Date().toISOString() },
+  { symbol: "SPFI", name: "Asaffa Foods", nameAr: "الصافية للأغذية", price: 0.790, change: -0.031, changePercent: -3.78, volume: 4454, marketCap: 58000000, sector: "Industrial", high52w: 0.885, low52w: 0.672, updatedAt: new Date().toISOString() },
+  { symbol: "VOES", name: "Voltamp Energy", nameAr: "فولتامب للطاقة", price: 1.850, change: 0.000, changePercent: 0.00, volume: 16498, marketCap: 95000000, sector: "Industrial", high52w: 2.072, low52w: 1.572, updatedAt: new Date().toISOString() },
+  { symbol: "AJSP", name: "Jazerah Services Preferred", nameAr: "الجزيرة للخدمات-أسهم ممتازة", price: 0.786, change: 0.000, changePercent: 0.00, volume: 0, marketCap: 0, sector: "Services", high52w: 0.880, low52w: 0.668, updatedAt: new Date().toISOString() },
+  { symbol: "OOMP", name: "Oman Oil Marketing Preferred", nameAr: "النفط العمانية - أسهم ممتازة", price: 0.250, change: 0.000, changePercent: 0.00, volume: 0, marketCap: 0, sector: "Energy", high52w: 0.280, low52w: 0.212, updatedAt: new Date().toISOString() },
 ];
+
+const MSX_SYMBOLS = new Set(MSX_REFERENCE_DATA.map((s) => s.symbol));
 
 let liveStockCache: StockData[] | null = null;
 let cacheTimestamp = 0;
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
+interface MsxApiStock {
+  Symbol: string;
+  LTP: string;
+  ClosePrice: string;
+  PrevClose: string;
+  OpenPrice: string;
+  High: string;
+  Low: string;
+  ChangeVal: string;
+  Change: string;
+  Volume: string;
+  Turnover: string;
+  ShortNameEn: string;
+  ShortNameAr: string;
+}
+
 /**
- * Attempt to scrape live quotes from the MSX (msm.gov.om) market data page.
- * Returns null when the page is inaccessible or doesn't contain parseable data.
- * The MSX site renders market data in an HTML table; we extract price/change columns
- * by matching known symbols against the table rows.
+ * Fetch live/delayed market data from the MSX internal JSON API.
+ * The endpoint is the same one the market-watch-custom.aspx page uses.
+ * Returns a map of symbol → live quote data, or null on failure.
  */
-async function fetchLiveMsxData(): Promise<Map<string, { price: number; change: number; changePercent: number; volume: number }> | null> {
-  const MSX_URL = "https://www.msm.gov.om/MSMWebApp/index.do?action=showMarket&lang=en";
+async function fetchLiveMsxData(): Promise<Map<string, {
+  price: number;
+  change: number;
+  changePercent: number;
+  volume: number;
+  open: number;
+  high: number;
+  low: number;
+  prevClose: number;
+}> | null> {
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(MSX_URL, {
+    const timeout = setTimeout(() => controller.abort(), 10000);
+
+    const headers = {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Requested-With": "XMLHttpRequest",
+      "Accept": "application/json, text/javascript, */*; q=0.01",
+      "Referer": "https://www.msx.om/market-watch-custom.aspx",
+      "Origin": "https://www.msx.om",
+    };
+
+    let sessionCookie = "";
+    try {
+      const sessionRes = await fetch("https://www.msx.om/market-watch-custom.aspx", {
+        signal: controller.signal,
+        headers: { "User-Agent": headers["User-Agent"] },
+      });
+      const setCookie = sessionRes.headers.get("set-cookie") ?? "";
+      const cookieMatch = setCookie.match(/incap_ses_[^=]+=([^;]+)/);
+      if (cookieMatch) {
+        sessionCookie = `incap_ses_${cookieMatch[0].split("=")[0].replace("incap_ses_", "")}=${cookieMatch[1]}`;
+      }
+    } catch {
+      // Session cookie optional — proceed without it
+    }
+
+    const res = await fetch("https://www.msx.om/APIPage.aspx/GetPageData", {
+      method: "POST",
       signal: controller.signal,
-      headers: { "User-Agent": "MSX-StockAnalyser/1.0" },
+      headers: {
+        ...headers,
+        ...(sessionCookie ? { Cookie: sessionCookie } : {}),
+      },
+      body: JSON.stringify({ sHiddens: "1|0|false||0|||0" }),
     });
     clearTimeout(timeout);
-    if (!res.ok) return null;
-    const html = await res.text();
 
-    const updates = new Map<string, { price: number; change: number; changePercent: number; volume: number }>();
-    const rowRegex = /<tr[^>]*>[\s\S]*?<\/tr>/gi;
-    const rows = html.match(rowRegex) ?? [];
-    for (const row of rows) {
-      const cells = row.match(/<td[^>]*>([\s\S]*?)<\/td>/gi) ?? [];
-      if (cells.length < 5) continue;
-      const text = (td: string) => td.replace(/<[^>]+>/g, "").trim();
-      const symbol = text(cells[0] ?? "").toUpperCase();
-      if (!MSX_REFERENCE_DATA.find((s) => s.symbol === symbol)) continue;
-      const price = parseFloat(text(cells[2] ?? ""));
-      const change = parseFloat(text(cells[3] ?? ""));
-      const changePct = parseFloat(text(cells[4] ?? "").replace("%", ""));
-      const volume = parseInt(text(cells[5] ?? "").replace(/,/g, ""), 10);
-      if (!isNaN(price) && price > 0) {
-        updates.set(symbol, {
-          price,
-          change: isNaN(change) ? 0 : change,
-          changePercent: isNaN(changePct) ? 0 : changePct,
-          volume: isNaN(volume) ? 0 : volume,
-        });
-      }
+    if (!res.ok) {
+      logger.warn({ status: res.status }, "MSX API returned non-OK status");
+      return null;
     }
+
+    const raw = await res.text();
+    const outer = JSON.parse(raw) as { d: string };
+    const dStr = outer.d;
+
+    const jsonEnd = dStr.lastIndexOf("}]}]}");
+    if (jsonEnd < 0) {
+      logger.warn("MSX API response has unexpected format");
+      return null;
+    }
+
+    const inner = JSON.parse(dStr.slice(0, jsonEnd + 5)) as {
+      Status: string;
+      Data: Array<{ MarketList: MsxApiStock[] }>;
+    };
+
+    if (inner.Status !== "Success") {
+      logger.warn({ status: inner.Status }, "MSX API returned non-success status");
+      return null;
+    }
+
+    const allStocks: MsxApiStock[] = inner.Data.flatMap((g) => g.MarketList ?? []);
+    const updates = new Map<string, {
+      price: number; change: number; changePercent: number;
+      volume: number; open: number; high: number; low: number; prevClose: number;
+    }>();
+
+    for (const s of allStocks) {
+      if (!MSX_SYMBOLS.has(s.Symbol)) continue;
+
+      const ltp = parseFloat(s.LTP) || parseFloat(s.ClosePrice) || parseFloat(s.PrevClose);
+      if (!ltp || ltp <= 0) continue;
+
+      const changeVal = parseFloat(s.ChangeVal) || 0;
+      const changePct = parseFloat(s.Change) || 0;
+      const volume = parseInt(s.Volume, 10) || 0;
+      const open = parseFloat(s.OpenPrice) || ltp;
+      const high = parseFloat(s.High) || ltp;
+      const low = parseFloat(s.Low) || ltp;
+      const prevClose = parseFloat(s.PrevClose) || ltp;
+
+      updates.set(s.Symbol, { price: ltp, change: changeVal, changePercent: changePct, volume, open, high, low, prevClose });
+    }
+
+    logger.info({ count: updates.size }, "MSX live fetch succeeded");
     return updates.size > 0 ? updates : null;
   } catch (err) {
     logger.warn({ err }, "MSX live fetch failed — using reference data");
@@ -183,7 +289,15 @@ async function getStocksWithLiveData(): Promise<StockData[]> {
   const stocks: StockData[] = MSX_REFERENCE_DATA.map((s) => {
     const live = liveUpdates?.get(s.symbol);
     if (live) {
-      return { ...s, ...live, updatedAt, isSimulated: false };
+      return {
+        ...s,
+        price: live.price,
+        change: live.change,
+        changePercent: live.changePercent,
+        volume: live.volume,
+        updatedAt,
+        isSimulated: false,
+      };
     }
     return {
       ...s,
