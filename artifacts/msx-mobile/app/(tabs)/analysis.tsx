@@ -182,8 +182,23 @@ function OverlaidChart({
   const bbLowerPath = bollingerBands.length > 1
     ? buildPath(bollingerBands.map((b) => b.lower), chartW, MAIN_H, minVal, maxVal)
     : null;
-  const bbBandPath = bbUpperPath && bbLowerPath
-    ? `${bbUpperPath} ${bbLowerPath.replace("M", "L").split(" ").reverse().join(" ")}`
+  const bbBandPath = bbUpperPath && bollingerBands.length > 1
+    ? (() => {
+        const lowerValues = bollingerBands.map((b) => b.lower);
+        const n = lowerValues.length;
+        const range = maxVal - minVal || 0.001;
+        const innerW = chartW - PAD_L - PAD_R;
+        const innerH = MAIN_H - PAD_T - PAD_B;
+        const reverseSegments = [...lowerValues]
+          .map((v, i) => {
+            const ri = n - 1 - i;
+            const x = PAD_L + (n > 1 ? (ri / (n - 1)) * innerW : innerW / 2);
+            const y = PAD_T + ((maxVal - lowerValues[ri]) / range) * innerH;
+            return `L ${x.toFixed(1)} ${y.toFixed(1)}`;
+          })
+          .join(" ");
+        return `${bbUpperPath} ${reverseSegments} Z`;
+      })()
     : null;
 
   const priceLabels = 3;
