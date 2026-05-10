@@ -127,6 +127,27 @@ function OverlaidChart({
   const Text2 = require("react-native-svg").Text;
 
   const closes = candles.map((c) => c.close);
+  const innerW = chartW - PAD_L - PAD_R;
+
+  const updateCrosshair = useCallback(
+    (x: number) => {
+      const clamped = Math.max(PAD_L, Math.min(chartW - PAD_R, x));
+      const idx = Math.round(((clamped - PAD_L) / innerW) * (closes.length - 1));
+      onCrosshair(Math.max(0, Math.min(closes.length - 1, idx)));
+    },
+    [closes.length, chartW, innerW, onCrosshair]
+  );
+
+  const crosshairStyle = useAnimatedStyle(() => ({
+    position: "absolute",
+    left: crosshairX.value,
+    top: PAD_T,
+    bottom: PAD_B,
+    width: 1,
+    backgroundColor: theme.textSecondary,
+    opacity: crosshairActive.value ? 0.4 : 0,
+  }));
+
   if (!closes.length) return null;
 
   const allValues = [
@@ -137,8 +158,6 @@ function OverlaidChart({
   ].filter((v) => v > 0);
   const minVal = Math.min(...allValues);
   const maxVal = Math.max(...allValues);
-
-  const innerW = chartW - PAD_L - PAD_R;
 
   const toX = (i: number, total: number) =>
     PAD_L + (total > 1 ? (i / (total - 1)) * innerW : innerW / 2);
@@ -172,15 +191,6 @@ function OverlaidChart({
     minVal + (i / (priceLabels - 1)) * (maxVal - minVal)
   );
 
-  const updateCrosshair = useCallback(
-    (x: number) => {
-      const clamped = Math.max(PAD_L, Math.min(chartW - PAD_R, x));
-      const idx = Math.round(((clamped - PAD_L) / innerW) * (closes.length - 1));
-      onCrosshair(Math.max(0, Math.min(closes.length - 1, idx)));
-    },
-    [closes.length, chartW, innerW, onCrosshair]
-  );
-
   const panGesture = Gesture.Pan()
     .minDistance(0)
     .onStart((e) => {
@@ -196,16 +206,6 @@ function OverlaidChart({
       crosshairActive.value = false;
       runOnJS(onCrosshair)(null);
     });
-
-  const crosshairStyle = useAnimatedStyle(() => ({
-    position: "absolute",
-    left: crosshairX.value,
-    top: PAD_T,
-    bottom: PAD_B,
-    width: 1,
-    backgroundColor: theme.textSecondary,
-    opacity: crosshairActive.value ? 0.4 : 0,
-  }));
 
   return (
     <GestureDetector gesture={panGesture}>
@@ -304,12 +304,13 @@ function SubChart({
   refLines?: { y: number; color: string }[];
   theme: typeof Colors.dark;
 }) {
-  if (!values.length) return null;
   const [chartW, setChartW] = useState(320);
 
   const Svg = require("react-native-svg").Svg;
   const Path = require("react-native-svg").Path;
   const Line = require("react-native-svg").Line;
+
+  if (!values.length) return null;
 
   const path = buildPath(values, chartW, SUB_H, min, max);
 
@@ -355,11 +356,12 @@ function VolumeSubChart({
   bars: TechnicalIndicatorsVolumeBarsItem[];
   theme: typeof Colors.dark;
 }) {
-  if (!bars.length) return null;
   const [chartW, setChartW] = useState(320);
 
   const Svg = require("react-native-svg").Svg;
   const Rect = require("react-native-svg").Rect;
+
+  if (!bars.length) return null;
   const maxVol = Math.max(...bars.map((b) => b.volume));
   const barW = Math.max(1, (chartW - PAD_L - PAD_R) / bars.length - 0.5);
 

@@ -131,17 +131,18 @@ Return ONLY valid JSON, no markdown formatting.`;
     }
 
     const response = await openai.chat.completions.create({
-      model: "gpt-5-mini",
+      model: "gpt-4o-mini",
       max_completion_tokens: 500,
       messages: [{ role: "user", content: prompt }],
     });
 
-    const content = response.choices[0]?.message?.content ?? "{}";
+    const raw = response.choices[0]?.message?.content ?? "{}";
+    const content = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "").trim();
     let parsed: Record<string, unknown> = {};
     try {
       parsed = JSON.parse(content);
     } catch {
-      logger.warn({ symbol }, "Failed to parse AI response as JSON");
+      logger.warn({ symbol, content }, "Failed to parse AI response as JSON");
     }
 
     const result = {
