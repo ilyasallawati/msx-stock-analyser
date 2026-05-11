@@ -11,6 +11,14 @@ const router: IRouter = Router();
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 min
 
+const aiMetrics = {
+  totalRequests: 0,
+  successCount: 0,
+  jsonParseFailures: 0,
+  integrationUnavailable: 0,
+  errorFallbacks: 0,
+};
+
 const VALID_SIGNALS = new Set(["buy", "hold", "sell"]);
 const VALID_RISK_LEVELS = new Set(["low", "medium", "high"]);
 
@@ -123,10 +131,12 @@ Return ONLY valid JSON, no markdown formatting.`;
 
   try {
     let openai: typeof import("@workspace/integrations-openai-ai-server")["openai"];
+    aiMetrics.totalRequests++;
     try {
       openai = (await import("@workspace/integrations-openai-ai-server")).openai;
     } catch {
-      logger.warn({ symbol }, "OpenAI integration not available — returning heuristic recommendation");
+      aiMetrics.integrationUnavailable++;
+      logger.error({ symbol, aiMetrics }, "OpenAI integration not available — returning heuristic recommendation");
       return buildHeuristicRecommendation(symbol, stock, signals);
     }
 
@@ -142,7 +152,8 @@ Return ONLY valid JSON, no markdown formatting.`;
     try {
       parsed = JSON.parse(content);
     } catch {
-      logger.warn({ symbol, content }, "Failed to parse AI response as JSON");
+      aiMetrics.jsonParseFailures++;
+      logger.error({ symbol, content, aiMetrics }, "Failed to parse AI response as JSON — using default field values");
     }
 
     const result = {
@@ -160,6 +171,7 @@ Return ONLY valid JSON, no markdown formatting.`;
       generatedAt: now.toISOString(),
     };
 
+    aiMetrics.successCount++;
     await db
       .insert(recommendationsCacheTable)
       .values({ symbol, data: result, expiresAt })
@@ -171,7 +183,8 @@ Return ONLY valid JSON, no markdown formatting.`;
 
     return result;
   } catch (err) {
-    logger.error({ err, symbol }, "Error generating recommendation");
+    aiMetrics.errorFallbacks++;
+    logger.error({ err, symbol, aiMetrics }, "Error generating AI recommendation — serving generic fallback");
     const fallback = {
       symbol,
       stockName: stock.name,
@@ -248,6 +261,25 @@ async function generateFreshRecommendationsInBackground(): Promise<void> {
     isGeneratingBackground = false;
   }
 }
+
+router.get("/recommendations/health", async (_req, res) => {
+  res.json({
+    status: "ok",
+    model: "gpt-4o-mini",
+    aiMetrics,
+  });
+});
+
+router.delete("/recommendations/cache", async (_req, res) => {
+  try {
+    await db.delete(recommendationsCacheTable);
+    logger.info({ aiMetrics }, "Recommendations cache cleared via admin endpoint");
+    res.json({ message: "Recommendations cache cleared. Fresh AI signals will be generated on next request." });
+  } catch (err) {
+    logger.error({ err }, "Failed to clear recommendations cache");
+    res.status(500).json({ error: "Failed to clear cache" });
+  }
+});
 
 router.get("/recommendations/:symbol", async (req, res) => {
   const { symbol } = req.params;
