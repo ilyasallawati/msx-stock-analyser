@@ -190,7 +190,7 @@ export default function MarketScreen() {
         <FlatList
           data={filtered}
           keyExtractor={(s) => s.symbol}
-          contentContainerStyle={[styles.list, { paddingBottom: (Platform.OS === "web" ? 34 : insets.bottom) + 80 }]}
+          contentContainerStyle={styles.list}
           scrollEnabled={!!filtered.length}
           refreshControl={
             <RefreshControl refreshing={isRefetching} onRefresh={refetch} tintColor={theme.tint} />
@@ -202,6 +202,13 @@ export default function MarketScreen() {
             </View>
           }
           renderItem={({ item }) => <StockCard item={item as StockItem} theme={theme} />}
+          ListFooterComponent={
+            <View style={[styles.footer, { paddingBottom: (Platform.OS === "web" ? 34 : insets.bottom) + 80 }]}>
+              <Text style={[styles.footerText, { color: theme.textSecondary, fontFamily: "Inter_400Regular" }]}>
+                Built by Ilyas Allawati
+              </Text>
+            </View>
+          }
         />
       )}
     </View>
@@ -240,4 +247,6 @@ const styles = StyleSheet.create({
   skeletonLine: { height: 14, borderRadius: 6 },
   empty: { alignItems: "center", paddingTop: 60, gap: 12 },
   emptyText: { fontSize: 15 },
+  footer: { alignItems: "center", paddingTop: 24 },
+  footerText: { fontSize: 12, letterSpacing: 0.3 },
 });
